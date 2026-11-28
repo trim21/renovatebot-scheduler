@@ -1,0 +1,19 @@
+{{define "head"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Renovate Scheduler</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+<h1><a href="/" style="color:inherit;text-decoration:none">Renovate Scheduler</a></h1>
+<nav>
+{{if .Login}}<a href="/runs">Runs</a><span class="muted">{{.Login}}</span>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="button">Sign out</button></form>{{end}}
+</nav>
+</header>
+{{end}}
+
+{{define "foot"}}</body></html>{{end}}

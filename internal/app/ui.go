@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 )
 
 type Server struct {
@@ -33,28 +35,30 @@ func NewServer(cfg *Config, store *Store, forgejo *ForgejoClient, auth *Auth, sc
 		sched:   sched,
 		dedupe:  newDeliveryCache(10*time.Minute, 4096),
 		botUser: botUser,
-		tmpl:    template.Must(template.New("").Funcs(templateFuncs).Parse(templates)),
+		tmpl:    newTemplates(),
 	}
 }
 
 func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", s.handleIndex)
-	mux.HandleFunc("GET /repos", s.handleRepos)
-	mux.HandleFunc("GET /login", s.auth.handleLogin)
-	mux.HandleFunc("GET /oauth/callback", s.auth.handleCallback)
-	mux.HandleFunc("POST /logout", s.auth.handleLogout)
-	mux.HandleFunc("POST /repos/enable", s.handleEnable)
-	mux.HandleFunc("POST /repos/disable", s.handleDisable)
-	mux.HandleFunc("POST /repos/run", s.handleRun)
-	mux.HandleFunc("GET /runs", s.handleRuns)
-	mux.HandleFunc("GET /runs/{id}", s.handleRunDetail)
-	mux.HandleFunc("GET /api/status", s.handleStatusAPI)
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+	mux := chi.NewRouter()
+	mux.Get("/", s.handleIndex)
+	mux.Get("/repos", s.handleRepos)
+	mux.Get("/login", s.auth.handleLogin)
+	mux.Get("/oauth/callback", s.auth.handleCallback)
+	mux.Post("/logout", s.auth.handleLogout)
+	mux.Post("/repos/enable", s.handleEnable)
+	mux.Post("/repos/disable", s.handleDisable)
+	mux.Post("/repos/run", s.handleRun)
+	mux.Get("/runs", s.handleRuns)
+	mux.Get("/runs/{id}", s.handleRunDetail)
+	mux.Handle("/static/*", staticHandler())
+	mux.Get("/api/status", s.handleStatusAPI)
+	mux.Get("/api/runs/{id}/log", s.handleRunLogAPI)
+	mux.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = fmt.Fprintln(w, "ok")
 	})
-	mux.HandleFunc("POST /webhook/{token}", s.handleWebhook)
+	mux.Post("/webhook/{token}", s.handleWebhook)
 	return mux
 }
 
@@ -383,22 +387,54 @@ func (s *Server) handleRuns(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "runs", data)
 }
 
+// runLogLines is how many trailing log lines the run detail page shows.
+const runLogLines = 2000
+
 func (s *Server) handleRunDetail(w http.ResponseWriter, r *http.Request) {
 	sess, ok := s.requireSession(w, r)
 	if !ok {
 		return
 	}
-	id := r.PathValue("id")
+	id := chi.URLParam(r, "id")
 	record, found := s.store.FindRun(id)
 	if !found {
 		writeError(w, http.StatusNotFound, "run not found")
 		return
 	}
-	logText, err := s.store.ReadRunLog(id, 2000)
+	logText, err := s.store.ReadRunLog(id, runLogLines)
 	if err != nil {
 		logText = "could not read log: " + err.Error()
 	}
 	s.render(w, "run", pageData{Login: sess.Login, CSRF: sess.CSRF, Run: &record, Log: logText})
+}
+
+// runLogJSON feeds the polling loop of the run detail page. running=false tells
+// the page to reload once and render the finished run.
+type runLogJSON struct {
+	Log     string `json:"log"`
+	Running bool   `json:"running"`
+}
+
+func (s *Server) handleRunLogAPI(w http.ResponseWriter, r *http.Request) {
+	if s.session(r) == nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	id := chi.URLParam(r, "id")
+	record, found := s.store.FindRun(id)
+	if !found {
+		http.Error(w, "run not found", http.StatusNotFound)
+		return
+	}
+	logText, err := s.store.ReadRunLog(id, runLogLines)
+	if err != nil {
+		logger.Error().Err(err).Str("run", id).Msg("read run log")
+		http.Error(w, "could not read log", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(runLogJSON{Log: logText, Running: record.Running})
 }
 
 type repoStatusJSON struct {
@@ -424,7 +460,7 @@ func (s *Server) handleStatusAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
-	hookToken := r.PathValue("token")
+	hookToken := chi.URLParam(r, "token")
 	repo, ok := s.store.GetByToken(hookToken)
 	if !ok {
 		http.NotFound(w, r)

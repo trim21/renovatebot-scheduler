@@ -1,0 +1,28 @@
+{{define "index"}}{{template "head" .}}
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+
+<h2>Enabled repositories</h2>
+{{if .Enabled}}
+<table>
+<thead><tr><th>Repository</th><th>Status</th><th>Trigger</th><th>Last run</th><th></th></tr></thead>
+<tbody>
+{{range .Enabled}}
+<tr>
+<td><a href="/runs?repo={{.FullName}}"><code>{{.FullName}}</code></a></td>
+<td><span data-repo="{{.FullName}}" class="state-{{.Status.State}}">{{.Status.State}}</span></td>
+<td>{{if .Status.Trigger}}{{.Status.Trigger}}{{else}}<span class="muted">-</span>{{end}}</td>
+<td>{{if .Status.LastFinish.IsZero}}<span class="muted">-</span>{{else}}{{fmtTime .Status.LastFinish}}{{end}}</td>
+<td>
+<form method="post" action="/repos/run"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="repo" value="{{.FullName}}"><button class="button">Run now</button></form>
+<form method="post" action="/repos/disable"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="repo" value="{{.FullName}}"><button class="button">Disable</button></form>
+</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{else}}<p class="muted">No repositories enabled yet.</p>{{end}}
+
+<p><a class="button" href="/repos">Browse repositories</a></p>
+
+<script src="/static/index.js" defer></script>
+{{template "foot" .}}{{end}}

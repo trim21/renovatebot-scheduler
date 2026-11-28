@@ -1,0 +1,22 @@
+{{define "runs"}}{{template "head" .}}
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<h2>Run history{{if .RepoFilter}} for <code>{{.RepoFilter}}</code>{{end}}</h2>
+{{if .RepoFilter}}<p><a href="/runs">Show all runs</a></p>{{end}}
+{{if .Runs}}
+<table>
+<thead><tr><th>Started</th><th>Repository</th><th>Trigger</th><th>Exit</th><th>Duration</th><th>Run</th></tr></thead>
+<tbody>
+{{range .Runs}}
+<tr>
+<td>{{fmtTime .StartedAt}}</td>
+<td><a href="/runs?repo={{.Repo}}"><code>{{.Repo}}</code></a></td>
+<td>{{.Trigger}}{{if gt .Attempt 1}} (attempt {{.Attempt}}){{end}}</td>
+<td>{{if .Running}}<span class="muted">running</span>{{else if .Success}}<span class="ok">0</span>{{else}}<span class="fail">{{.ExitCode}}</span>{{end}}</td>
+<td>{{fmtDuration .Duration}}</td>
+<td><a href="/runs/{{.ID}}">{{.ID}}</a></td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{else}}<p class="muted">No runs yet.</p>{{end}}
+{{template "foot" .}}{{end}}

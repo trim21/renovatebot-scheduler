@@ -1,0 +1,18 @@
+:root { color-scheme: light dark; }
+body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 72rem; padding: 1rem 1.5rem 3rem; line-height: 1.5; }
+header { display: flex; align-items: center; gap: 1rem; border-bottom: 1px solid #8884; padding-bottom: .75rem; margin-bottom: 1.5rem; }
+header h1 { font-size: 1.1rem; margin: 0; }
+header nav { margin-left: auto; display: flex; gap: .75rem; align-items: center; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #8883; vertical-align: top; }
+code, pre { font-family: ui-monospace, monospace; }
+pre { white-space: pre-wrap; word-break: break-all; background: #8881; padding: 1rem; border-radius: 6px; max-height: 70vh; overflow: auto; }
+.button { font: inherit; padding: .2rem .6rem; cursor: pointer; }
+.error { color: #b00; }
+.muted { color: #888; }
+.state-running { color: #06c; font-weight: 600; }
+.state-queued { color: #a70; }
+.ok { color: #070; }
+.fail { color: #b00; }
+input[type=search] { font: inherit; padding: .3rem .5rem; }
+form { display: inline; }

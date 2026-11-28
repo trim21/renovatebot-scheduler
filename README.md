@@ -187,7 +187,8 @@ Everything lives in `DATA_DIR/renovate.db` (SQLite, WAL mode):
 - `runs` — one row per run: trigger, attempt, timings, exit code, error, and the captured log.
 
 A run row is written when the run starts and updated when it finishes, so in-progress runs are
-visible in the UI; their log is flushed every 2 seconds and the detail page refreshes itself.
+visible in the UI; their log is flushed every 2 seconds and the detail page polls it in place, so
+the log stays scrollable while the run is still going.
 Logs are capped to the last 16 MiB per run. Runs left `running` by a crash are marked as
 `interrupted by scheduler restart` on the next startup.
 

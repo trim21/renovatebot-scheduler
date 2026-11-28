@@ -1,0 +1,22 @@
+{{define "repos"}}{{template "head" .}}
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<h2>Available repositories</h2>
+<p><a href="/">Back to enabled repositories</a></p>
+<p><input type="search" id="filter" placeholder="Filter repositories" autocomplete="off"></p>
+{{if .Other}}
+<table id="other">
+<thead><tr><th>Repository</th><th>Default branch</th><th></th></tr></thead>
+<tbody>
+{{range .Other}}
+<tr>
+<td><code>{{.FullName}}</code></td>
+<td>{{.DefaultBranch}}</td>
+<td><form method="post" action="/repos/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="repo" value="{{.FullName}}"><button class="button">Enable</button></form></td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{else}}<p class="muted">No other repositories you administer.</p>{{end}}
+
+<script src="/static/repos.js" defer></script>
+{{template "foot" .}}{{end}}
