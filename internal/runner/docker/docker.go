@@ -191,11 +191,26 @@ func containerConfig(cfg Config, req runner.RunRequest) *container.Config {
 		Image: cfg.Image,
 		Cmd:   []string{req.Repo},
 		Env:   env,
+		User:  containerUser(cfg),
 		Labels: map[string]string{
 			"renovate-scheduler.repo": req.Repo,
 			"renovate-scheduler.run":  req.RunID,
 		},
 	}
+}
+
+// containerUser is the account the Renovate container runs as. Empty means the
+// image's own USER; RENOVATE_UID overrides it so that the container user and the
+// owner of the writable mounts are always the same account.
+func containerUser(cfg Config) string {
+	if cfg.UID <= 0 {
+		return ""
+	}
+	gid := cfg.GID
+	if gid <= 0 {
+		gid = cfg.UID
+	}
+	return fmt.Sprintf("%d:%d", cfg.UID, gid)
 }
 
 // copyConfig writes ExtraConfig into the created container. The file has to
@@ -371,12 +386,8 @@ func (r *Runner) mountOwner(ctx context.Context) (string, error) {
 }
 
 func (r *Runner) resolveOwner(ctx context.Context) (string, error) {
-	if r.cfg.UID > 0 {
-		gid := r.cfg.GID
-		if gid <= 0 {
-			gid = r.cfg.UID
-		}
-		return fmt.Sprintf("%d:%d", r.cfg.UID, gid), nil
+	if owner := containerUser(r.cfg); owner != "" {
+		return owner, nil
 	}
 
 	inspect, err := r.client.ImageInspect(ctx, r.cfg.Image)

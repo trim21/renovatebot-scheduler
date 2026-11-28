@@ -143,7 +143,7 @@ container needs access to `/var/run/docker.sock`.
 | `RENOVATE_IMAGE` | `ghcr.io/renovatebot/renovate:latest` | Renovate image. Pin a concrete version for reproducible runs. |
 | `RENOVATE_PULL` | `missing` | `missing` (pull only when absent), `always`, or `never`. |
 | `RENOVATE_MOUNTS` | `renovate-cache:/tmp/renovate/cache` | Comma-separated `source:target[:ro]` mounts. A source starting with `/` is a bind mount resolved on the Docker host; anything else is a named volume. `-` disables mounts. |
-| `RENOVATE_UID` / `RENOVATE_GID` | image `USER` | Owner of writable mounts. Zero means "use the image's `USER`", which is what the official image requires (it runs as uid `12021`, not `1000`). |
+| `RENOVATE_UID` / `RENOVATE_GID` | image `USER` | Account the Renovate container runs as, and the owner of its writable mounts. Zero means "use the image's `USER`" (the official image runs as uid `12021`); setting it pins both to the same uid, so the mounts stay writable for the container. |
 | `RENOVATE_LOG_LEVEL` | `info` | `LOG_LEVEL` passed to Renovate. |
 
 Writable mounts are handed to the Renovate user with a one-off root container (`chown -R`) before
