@@ -1,28 +1,29 @@
 package app
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-resty/resty/v2"
 )
 
 // ForgejoClient talks to the Forgejo REST API on behalf of an OAuth2 token or a PAT.
 type ForgejoClient struct {
-	BaseURL string
-	HTTP    *http.Client
+	client *resty.Client
 }
 
 func NewForgejoClient(baseURL string) *ForgejoClient {
 	return &ForgejoClient{
-		BaseURL: strings.TrimRight(baseURL, "/"),
-		HTTP:    &http.Client{Timeout: 30 * time.Second},
+		client: resty.New().
+			SetBaseURL(strings.TrimRight(baseURL, "/")).
+			SetTimeout(30 * time.Second).
+			SetHeader("Accept", "application/json"),
 	}
 }
 
@@ -56,12 +57,12 @@ type createHookOption struct {
 type TokenSource func(ctx context.Context) (string, error)
 
 func (c *ForgejoClient) CurrentUser(ctx context.Context, token string) (string, error) {
-	var user ForgejoUser
-	if err := c.do(ctx, http.MethodGet, "/api/v1/user", token, nil, &user); err != nil {
+	user, err := forgejoRequest[ForgejoUser](c, ctx, http.MethodGet, "/api/v1/user", token, nil, nil)
+	if err != nil {
 		return "", err
 	}
 	if user.Login == "" {
-		return "", fmt.Errorf("forgejo returned an empty login")
+		return "", errors.New("forgejo returned an empty login")
 	}
 	return user.Login, nil
 }
@@ -71,14 +72,13 @@ func (c *ForgejoClient) ListRepos(ctx context.Context, token string) ([]ForgejoR
 	const perPage = 50
 	repos := make([]ForgejoRepo, 0, perPage)
 	for page := 1; page <= 20; page++ {
-		q := url.Values{}
-		q.Set("page", strconv.Itoa(page))
-		q.Set("limit", strconv.Itoa(perPage))
-		q.Set("sort", "updated")
-		q.Set("order", "desc")
-
-		var batch []ForgejoRepo
-		if err := c.do(ctx, http.MethodGet, "/api/v1/user/repos?"+q.Encode(), token, nil, &batch); err != nil {
+		batch, err := forgejoRequest[[]ForgejoRepo](c, ctx, http.MethodGet, "/api/v1/user/repos", token, nil, url.Values{
+			"page":  {strconv.Itoa(page)},
+			"limit": {strconv.Itoa(perPage)},
+			"sort":  {"updated"},
+			"order": {"desc"},
+		})
+		if err != nil {
 			return nil, err
 		}
 		repos = append(repos, batch...)
@@ -90,25 +90,26 @@ func (c *ForgejoClient) ListRepos(ctx context.Context, token string) ([]ForgejoR
 }
 
 func (c *ForgejoClient) ListHooks(ctx context.Context, token, fullName string) ([]ForgejoHook, error) {
-	var hooks []ForgejoHook
-	err := c.do(ctx, http.MethodGet, repoPath(fullName)+"/hooks", token, nil, &hooks)
-	return hooks, err
+	return forgejoRequest[[]ForgejoHook](c, ctx, http.MethodGet, repoPath(fullName)+"/hooks", token, nil, nil)
 }
 
 func (c *ForgejoClient) CreateHook(ctx context.Context, token, fullName string, opt createHookOption) (*ForgejoHook, error) {
-	var hook ForgejoHook
-	if err := c.do(ctx, http.MethodPost, repoPath(fullName)+"/hooks", token, opt, &hook); err != nil {
+	hook, err := forgejoRequest[ForgejoHook](c, ctx, http.MethodPost, repoPath(fullName)+"/hooks", token, opt, nil)
+	if err != nil {
 		return nil, err
 	}
 	return &hook, nil
 }
 
 func (c *ForgejoClient) DeleteHook(ctx context.Context, token, fullName string, id int64) error {
-	err := c.do(ctx, http.MethodDelete, repoPath(fullName)+"/hooks/"+strconv.FormatInt(id, 10), token, nil, nil)
-	if err != nil && strings.Contains(err.Error(), "404") {
+	resp, err := c.request(ctx, token).Delete(repoPath(fullName) + "/hooks/" + strconv.FormatInt(id, 10))
+	if err != nil {
+		return fmt.Errorf("delete hook: %w", err)
+	}
+	if resp.StatusCode() == http.StatusNotFound {
 		return nil
 	}
-	return err
+	return checkResponse(resp)
 }
 
 func repoPath(fullName string) string {
@@ -119,44 +120,47 @@ func repoPath(fullName string) string {
 	return "/api/v1/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name)
 }
 
-func (c *ForgejoClient) do(ctx context.Context, method, path, token string, in, out any) error {
-	var body io.Reader
-	if in != nil {
-		encoded, err := json.Marshal(in)
-		if err != nil {
-			return fmt.Errorf("encode request: %w", err)
-		}
-		body = bytes.NewReader(encoded)
+// forgejoRequest sends a request to the Forgejo API and decodes its JSON
+// response into T. A nil body sends no request body.
+func forgejoRequest[T any](c *ForgejoClient, ctx context.Context, method, path, token string, body any, query url.Values) (T, error) {
+	var out T
+	req := c.request(ctx, token).SetResult(&out)
+	if body != nil {
+		req.SetBody(body)
 	}
-
-	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, body)
+	if len(query) > 0 {
+		req.SetQueryParamsFromValues(query)
+	}
+	resp, err := req.Execute(method, path)
 	if err != nil {
-		return fmt.Errorf("build request: %w", err)
+		return out, fmt.Errorf("%s %s: %w", method, path, err)
 	}
-	req.Header.Set("Accept", "application/json")
+	if err := checkResponse(resp); err != nil {
+		var zero T
+		return zero, err
+	}
+	return out, nil
+}
+
+// request builds a request with the client-wide headers and, for a PAT, the
+// Forgejo "token" authorization scheme.
+func (c *ForgejoClient) request(ctx context.Context, token string) *resty.Request {
+	req := c.client.R().SetContext(ctx).ForceContentType("application/json")
 	if token != "" {
-		req.Header.Set("Authorization", "token "+token)
+		req.SetAuthScheme("token").SetAuthToken(token)
 	}
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
+	return req
+}
 
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return fmt.Errorf("%s %s: %w", method, path, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 300 {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return fmt.Errorf("%s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(string(msg)))
-	}
-	if out == nil || resp.StatusCode == http.StatusNoContent {
-		_, _ = io.Copy(io.Discard, resp.Body)
+// checkResponse turns a non-2xx response into an error carrying a truncated
+// body, which is where Forgejo puts its error messages.
+func checkResponse(resp *resty.Response) error {
+	if resp.StatusCode() < 300 {
 		return nil
 	}
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("%s %s: decode response: %w", method, path, err)
+	body := resp.String()
+	if len(body) > 2048 {
+		body = body[:2048]
 	}
-	return nil
+	return fmt.Errorf("%s %s: %s: %s", resp.Request.Method, resp.Request.URL, resp.Status(), strings.TrimSpace(body))
 }
