@@ -10,7 +10,7 @@ import (
 
 func hmacSHA256Hex(secret string, body []byte) string {
 	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write(body)
+	_, _ = mac.Write(body)
 	return hex.EncodeToString(mac.Sum(nil))
 }
 

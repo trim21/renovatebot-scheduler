@@ -187,7 +187,7 @@ func verifySignature(secret string, body []byte, signature string) bool {
 		return false
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write(body)
+	_, _ = mac.Write(body)
 	want := hex.EncodeToString(mac.Sum(nil))
 	return hmac.Equal([]byte(want), []byte(strings.ToLower(signature)))
 }

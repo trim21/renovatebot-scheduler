@@ -67,7 +67,7 @@ func TestStoreRepositories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = reopened.Close() }()
+	defer reopened.Close()
 
 	list := reopened.List()
 	if len(list) != 1 || list[0].FullName != "owner/repo" {
@@ -90,7 +90,7 @@ func TestStoreRunsForRepo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = store.Close() }()
+	defer store.Close()
 
 	base := time.Now().UTC().Truncate(time.Second)
 	putRepo(t, store, "owner/a")
@@ -137,7 +137,7 @@ func TestStoreRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = store.Close() }()
+	defer store.Close()
 
 	base := time.Now().UTC().Truncate(time.Second)
 	putRepo(t, store, "owner/repo")
@@ -193,7 +193,7 @@ func TestStoreReposWithLastRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = store.Close() }()
+	defer store.Close()
 
 	base := time.Now().UTC().Truncate(time.Second)
 	for _, name := range []string{"owner/a", "owner/b", "owner/c"} {
@@ -253,7 +253,7 @@ func TestStoreDisableKeepsRunsAndDeleteCascades(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = store.Close() }()
+	defer store.Close()
 
 	putRepo(t, store, "owner/repo")
 	base := time.Now().UTC().Truncate(time.Second)
@@ -313,7 +313,7 @@ func TestStoreRunningRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = store.Close() }()
+	defer store.Close()
 
 	start := time.Now().UTC().Truncate(time.Second)
 	putRepo(t, store, "owner/repo")
@@ -394,7 +394,7 @@ func TestStoreRunOrderIgnoresTimeZone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = store.Close() }()
+	defer store.Close()
 
 	base := time.Now().UTC().Truncate(time.Second)
 	putRepo(t, store, "owner/repo")
@@ -440,7 +440,7 @@ func TestStoreSessionExpiryIgnoresTimeZone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = store.Close() }()
+	defer store.Close()
 
 	now := time.Now().In(time.FixedZone("JST", 9*3600))
 	for _, record := range []SessionRecord{

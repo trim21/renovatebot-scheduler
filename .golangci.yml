@@ -1,10 +1,13 @@
 version: "2"
 
 linters:
-  exclusions:
-    rules:
-      # Ignoring the error of a deferred call is idiomatic; errcheck has no
-      # dedicated switch for it (kisielk/errcheck#77), so exclude those lines.
-      - linters:
-          - errcheck
-        source: '^\s*defer '
+  disable:
+    - errcheck
+  enable:
+    - revive
+  settings:
+    revive:
+      rules:
+        # Same job as errcheck, but deferred calls are not reported: their
+        # errors are conventionally ignored (kisielk/errcheck#77).
+        - name: unhandled-error

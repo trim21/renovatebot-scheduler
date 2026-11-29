@@ -19,7 +19,7 @@ func TestEnqueueStaleRepos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = store.Close() }()
+	defer store.Close()
 
 	for _, name := range []string{"owner/never", "owner/fresh", "owner/stale"} {
 		if err := store.Put(&TrackedRepo{

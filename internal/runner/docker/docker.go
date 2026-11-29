@@ -168,7 +168,7 @@ func (r *Runner) streamLogs(ctx context.Context, id string, w io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("read container logs: %w", err)
 	}
-	defer func() { _ = stream.Close() }()
+	defer stream.Close()
 
 	if _, err := stdcopy.StdCopy(w, w, stream); err != nil {
 		return fmt.Errorf("demultiplex container logs: %w", err)
@@ -449,7 +449,7 @@ func (r *Runner) ensureImage(ctx context.Context, log io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("pull image %s: %w", r.cfg.Image, err)
 	}
-	defer func() { _ = resp.Close() }()
+	defer resp.Close()
 	if err := resp.Wait(ctx); err != nil {
 		return fmt.Errorf("pull image %s: %w", r.cfg.Image, err)
 	}

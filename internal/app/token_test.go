@@ -176,7 +176,7 @@ func TestSessionSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = reopened.Close() }()
+	defer reopened.Close()
 
 	restarted := NewAuth(cfg, nil, reopened)
 	restored := restarted.sessions.Get(sess.ID)
