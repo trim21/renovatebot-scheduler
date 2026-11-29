@@ -1,6 +1,6 @@
 module github.com/trim21/renovatebot-scheduler
 
-go 1.26.0
+go 1.26.11
 
 require (
 	entgo.io/ent v0.14.6
