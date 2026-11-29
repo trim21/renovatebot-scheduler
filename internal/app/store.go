@@ -389,6 +389,15 @@ func (s *Store) ReposWithLastRun(ctx context.Context) ([]RepoWithLastRun, error)
 	return out, nil
 }
 
+// RunLog returns the stored log of a run exactly as captured.
+func (s *Store) RunLog(ctx context.Context, id string) ([]byte, error) {
+	row, err := s.client.Run.Query().Select(run.FieldLog).Where(run.IDEQ(id)).Only(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return row.Log, nil
+}
+
 // ReadRunLog returns the last maxLines lines of a run log.
 func (s *Store) ReadRunLog(ctx context.Context, id string, maxLines int) (string, error) {
 	row, err := s.client.Run.Query().Select(run.FieldLog).Where(run.IDEQ(id)).Only(ctx)

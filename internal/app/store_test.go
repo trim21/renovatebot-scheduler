@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"strings"
@@ -513,5 +514,37 @@ func TestStorePruneRuns(t *testing.T) {
 	}
 	if _, found := store.FindRun(ctx, "running"); !found {
 		t.Fatal("an in-progress run was pruned")
+	}
+}
+
+func TestStoreRunLogReturnsRawBytes(t *testing.T) {
+	store, err := OpenStore(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	putRepo(t, store, "owner/repo")
+	ctx := context.Background()
+	// Trailing whitespace, CRLF and no final newline must survive untouched:
+	// the download endpoint dumps the stored log.
+	log := []byte("line one\r\n\nline two  \nlast line without newline")
+	if err := recordRun(store, RunRecord{
+		ID:         "20260101T000000-abcdef",
+		Repo:       "owner/repo",
+		Trigger:    "push",
+		StartedAt:  time.Now().Add(-time.Minute),
+		FinishedAt: time.Now(),
+		Log:        log,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.RunLog(ctx, "20260101T000000-abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, log) {
+		t.Fatalf("log was modified:\nwant %q\ngot  %q", log, got)
 	}
 }

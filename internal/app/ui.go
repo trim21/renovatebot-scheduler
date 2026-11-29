@@ -54,6 +54,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Post("/repos/run", s.handleRun)
 	mux.Get("/runs", s.handleRuns)
 	mux.Get("/runs/{id}", s.handleRunDetail)
+	mux.Get("/runs/{id}/log.txt", s.handleRunLogDownload)
 	mux.Handle("/static/*", staticHandler())
 	mux.Get("/api/status", s.handleStatusAPI)
 	mux.Get("/api/runs/{id}/log", s.handleRunLogAPI)
@@ -570,6 +571,34 @@ func (s *Server) handleRunDetail(w http.ResponseWriter, r *http.Request) {
 		logText = "could not read log: " + err.Error()
 	}
 	s.render(w, "run", pageData{Login: sess.Login, CSRF: sess.CSRF, Run: &record, Log: logText})
+}
+
+// handleRunLogDownload serves the log of a run as-is, so it can be saved and
+// inspected elsewhere.
+func (s *Server) handleRunLogDownload(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireSession(w, r); !ok {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if _, found := s.store.FindRun(r.Context(), id); !found {
+		writeError(w, http.StatusNotFound, "run not found")
+		return
+	}
+	logBytes, err := s.store.RunLog(r.Context(), id)
+	if err != nil {
+		logger.Error().Err(err).Str("run", id).Msg("read run log")
+		writeError(w, http.StatusInternalServerError, "could not read log")
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+id+`.log"`)
+	w.Header().Set("Cache-Control", "no-store")
+	// The body is program output: keep the browser from sniffing it into
+	// something active if it is ever rendered inline.
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'")
+	_, _ = w.Write(logBytes)
 }
 
 // runLogJSON feeds the polling loop of the run detail page. running=false tells
