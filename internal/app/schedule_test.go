@@ -9,12 +9,9 @@ import (
 
 func TestQueueStaleRepos(t *testing.T) {
 	runner := &fakeRunner{}
-	scheduler, store := newTestScheduler(t, runner, Config{
-		Debounce:         time.Millisecond,
-		Concurrency:      1,
-		RetryBackoff:     time.Millisecond,
-		ScheduleInterval: 24 * time.Hour,
-	})
+	// Seed before the scheduler starts: it scans for due repositories as soon
+	// as its loop runs, which would otherwise race with the fixtures below.
+	store := newTestStore(t)
 
 	for _, name := range []string{"owner/never", "owner/fresh", "owner/stale"} {
 		putRepo(t, store, name)
@@ -35,6 +32,13 @@ func TestQueueStaleRepos(t *testing.T) {
 	}
 	record("owner/fresh", now.Add(-time.Hour))
 	record("owner/stale", now.Add(-25*time.Hour))
+
+	scheduler := startTestScheduler(t, store, runner, Config{
+		Debounce:         time.Millisecond,
+		Concurrency:      1,
+		RetryBackoff:     time.Millisecond,
+		ScheduleInterval: 24 * time.Hour,
+	})
 
 	scheduler.queueStaleRepos()
 
@@ -57,13 +61,15 @@ func TestQueueStaleRepos(t *testing.T) {
 
 func TestQueueStaleReposSkipsPending(t *testing.T) {
 	runner := &fakeRunner{gate: make(chan struct{})}
-	scheduler, store := newTestScheduler(t, runner, Config{
+	store := newTestStore(t)
+	putRepo(t, store, "owner/repo")
+
+	scheduler := startTestScheduler(t, store, runner, Config{
 		Debounce:         time.Millisecond,
 		Concurrency:      1,
 		RetryBackoff:     time.Millisecond,
 		ScheduleInterval: time.Hour,
 	})
-	putRepo(t, store, "owner/repo")
 
 	scheduler.queueStaleRepos()
 	if !waitFor(t, 2*time.Second, func() bool { return runner.count() == 1 }) {

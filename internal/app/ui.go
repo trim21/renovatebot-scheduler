@@ -526,7 +526,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	logger.Info().Str("repo", fullName).Str("by", sess.Login).Msg("manual run requested")
-	http.Redirect(w, r, "/", http.StatusFound)
+	redirectAfterForm(w, r, "/")
 }
 
 func (s *Server) handleRuns(w http.ResponseWriter, r *http.Request) {

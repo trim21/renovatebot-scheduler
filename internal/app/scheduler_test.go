@@ -66,19 +66,31 @@ func waitFor(t *testing.T, timeout time.Duration, cond func() bool) bool {
 	return false
 }
 
-// newTestScheduler starts a scheduler on a fresh store with no periodic runs.
-func newTestScheduler(t *testing.T, backend runner.Runner, cfg Config) (*Scheduler, *Store) {
+func newTestStore(t *testing.T) *Store {
 	t.Helper()
 	store, err := OpenStore(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = store.Close() })
+	return store
+}
+
+// startTestScheduler starts a scheduler on store. Tests that seed repositories
+// have to do it before this call: the scheduler scans for due repositories as
+// soon as it starts.
+func startTestScheduler(t *testing.T, store *Store, backend runner.Runner, cfg Config) *Scheduler {
+	t.Helper()
 	scheduler := NewScheduler(context.Background(), &cfg, store, newExecutor(backend, store, time.Minute))
-	t.Cleanup(func() {
-		scheduler.Stop(2 * time.Second)
-		_ = store.Close()
-	})
-	return scheduler, store
+	t.Cleanup(func() { scheduler.Stop(2 * time.Second) })
+	return scheduler
+}
+
+// newTestScheduler starts a scheduler on a fresh, empty store.
+func newTestScheduler(t *testing.T, backend runner.Runner, cfg Config) (*Scheduler, *Store) {
+	t.Helper()
+	store := newTestStore(t)
+	return startTestScheduler(t, store, backend, cfg), store
 }
 
 func TestSchedulerCoalescesBurst(t *testing.T) {
