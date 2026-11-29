@@ -28,14 +28,16 @@ echo "endpoint=$RENOVATE_ENDPOINT"
 echo "token=$RENOVATE_TOKEN"
 echo "platform=$RENOVATE_PLATFORM"
 echo "level=$LOG_LEVEL"
+echo "format=$LOG_FORMAT"
 exit 3
 `)
 
 	r := New(Config{
-		Bin:      script,
-		Endpoint: "https://git.example.com",
-		Token:    "secret",
-		LogLevel: "debug",
+		Bin:       script,
+		Endpoint:  "https://git.example.com",
+		Token:     "secret",
+		LogLevel:  "debug",
+		LogFormat: "json",
 	})
 
 	var log bytes.Buffer
@@ -53,6 +55,7 @@ exit 3
 		"token=secret",
 		"platform=forgejo",
 		"level=debug",
+		"format=json",
 	} {
 		if !strings.Contains(log.String(), want) {
 			t.Fatalf("log does not contain %q:\n%s", want, log.String())

@@ -45,6 +45,7 @@ type Config struct {
 	Endpoint   string
 	Token      string
 	LogLevel   string
+	LogFormat  string
 	// ExtraConfig is written into the container and referenced through
 	// RENOVATE_CONFIG_FILE.
 	ExtraConfig []byte
@@ -62,6 +63,7 @@ func FromEnv() (Config, error) {
 		Image:      getenv("RENOVATE_IMAGE", "ghcr.io/renovatebot/renovate:latest"),
 		PullPolicy: PullPolicy(getenv("RENOVATE_PULL", string(PullMissing))),
 		LogLevel:   getenv("RENOVATE_LOG_LEVEL", "info"),
+		LogFormat:  getenv("RENOVATE_LOG_FORMAT", "json"),
 	}
 
 	switch cfg.PullPolicy {

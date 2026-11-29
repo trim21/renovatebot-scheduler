@@ -156,6 +156,7 @@ container needs access to `/var/run/docker.sock`.
 | `RENOVATE_MOUNTS` | `renovate-cache:/tmp/renovate/cache` | Comma-separated `source:target[:ro]` mounts. A source starting with `/` is a bind mount resolved on the Docker host; anything else is a named volume. `-` disables mounts. |
 | `RENOVATE_UID` / `RENOVATE_GID` | image `USER` | Account the Renovate container runs as, and the owner of its writable mounts. Zero means "use the image's `USER`" (the official image runs as uid `12021`); setting it pins both to the same uid, so the mounts stay writable for the container. |
 | `RENOVATE_LOG_LEVEL` | `info` | `LOG_LEVEL` passed to Renovate. |
+| `RENOVATE_LOG_FORMAT` | `json` | `LOG_FORMAT` passed to Renovate: `json` or `pretty`. |
 
 Writable mounts are handed to the Renovate user with a one-off root container (`chown -R`) before
 the first run that uses them. Docker creates missing bind sources and named volumes as `root`, and
@@ -172,6 +173,7 @@ the Renovate image itself, so a run costs a process instead of a container.
 | --- | --- | --- |
 | `RENOVATE_BIN` | `renovate` | Path to the Renovate executable. |
 | `RENOVATE_LOG_LEVEL` | `info` | `LOG_LEVEL` passed to Renovate. |
+| `RENOVATE_LOG_FORMAT` | `json` | `LOG_FORMAT` passed to Renovate: `json` or `pretty`. |
 
 The child runs in its own process group; on timeout the whole group is killed so git and other
 subprocesses die with it.

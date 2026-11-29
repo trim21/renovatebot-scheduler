@@ -61,6 +61,7 @@ services:
       RENOVATE_PULL: missing
       RENOVATE_MOUNTS: renovate-cache:/tmp/renovate/cache
       RENOVATE_LOG_LEVEL: info
+      RENOVATE_LOG_FORMAT: json
 
       # Optional global Renovate config, supports any format Renovate itself
       # accepts. Use either inline JSON:

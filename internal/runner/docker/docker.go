@@ -182,6 +182,7 @@ func containerConfig(cfg Config, req runner.RunRequest) *container.Config {
 		"RENOVATE_ENDPOINT=" + cfg.Endpoint,
 		"RENOVATE_TOKEN=" + cfg.Token,
 		"LOG_LEVEL=" + cfg.LogLevel,
+		"LOG_FORMAT=" + cfg.LogFormat,
 	}
 	if len(cfg.ExtraConfig) > 0 {
 		env = append(env, "RENOVATE_CONFIG_FILE="+containerConfigPath)

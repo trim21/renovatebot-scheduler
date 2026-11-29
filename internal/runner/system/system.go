@@ -21,10 +21,11 @@ import (
 // Config holds the process runner settings. Endpoint and Token are injected by
 // the caller; the rest can come from the environment through FromEnv.
 type Config struct {
-	Bin      string
-	Endpoint string
-	Token    string
-	LogLevel string
+	Bin       string
+	Endpoint  string
+	Token     string
+	LogLevel  string
+	LogFormat string
 	// ExtraConfig is written to a temporary file and referenced through
 	// RENOVATE_CONFIG_FILE.
 	ExtraConfig []byte
@@ -32,8 +33,9 @@ type Config struct {
 
 func FromEnv() Config {
 	return Config{
-		Bin:      getenv("RENOVATE_BIN", "renovate"),
-		LogLevel: getenv("RENOVATE_LOG_LEVEL", "info"),
+		Bin:       getenv("RENOVATE_BIN", "renovate"),
+		LogLevel:  getenv("RENOVATE_LOG_LEVEL", "info"),
+		LogFormat: getenv("RENOVATE_LOG_FORMAT", "json"),
 	}
 }
 
@@ -53,6 +55,7 @@ func (r *SystemRunner) Run(ctx context.Context, req runner.RunRequest, log io.Wr
 		"RENOVATE_ENDPOINT": r.cfg.Endpoint,
 		"RENOVATE_TOKEN":    r.cfg.Token,
 		"LOG_LEVEL":         r.cfg.LogLevel,
+		"LOG_FORMAT":        r.cfg.LogFormat,
 	}
 
 	if len(r.cfg.ExtraConfig) > 0 {
