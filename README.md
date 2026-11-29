@@ -135,6 +135,7 @@ The service exposes `GET /healthz` for liveness checks.
 | `MAX_RETRIES` | `2` | Retries after a failed run. |
 | `RETRY_BACKOFF` | `1m` | Backoff between retries, multiplied by the attempt number. |
 | `SCHEDULE_INTERVAL` | `24h` | Maximum time between runs of one repository. `0` disables periodic runs. |
+| `RUN_RETENTION` | `168h` | How long finished runs (with their log) are kept. `0` keeps them forever. |
 
 ### Runner
 
@@ -204,7 +205,9 @@ Everything lives in `DATA_DIR/scheduler.db` (SQLite, WAL mode):
 A run row is written when the run starts and updated when it finishes, so in-progress runs are
 visible in the UI; their log is flushed every 2 seconds and the detail page polls it in place, so
 the log stays scrollable while the run is still going.
-Logs are capped to the last 16 MiB per run. Runs left `running` by a crash are marked as
+Logs are capped to the last 16 MiB per run and stored on the run row itself, so pruning the row
+frees the log too. Finished runs older than `RUN_RETENTION` are deleted on startup and then hourly,
+per repository. Runs left `running` by a crash are marked as
 `interrupted by scheduler restart` on the next startup.
 
 ## Security notes

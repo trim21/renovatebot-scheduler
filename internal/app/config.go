@@ -30,6 +30,8 @@ type Config struct {
 	// ScheduleInterval is the maximum time between runs of one repository.
 	// Zero disables periodic runs.
 	ScheduleInterval time.Duration
+	// RunRetention is how long finished runs are kept. Zero keeps them forever.
+	RunRetention time.Duration
 }
 
 func (c *Config) secureCookies() bool {
@@ -97,10 +99,11 @@ func loadConfig() (*Config, error) {
 	} else if cfg.MaxRetries < 0 {
 		problems = append(problems, "MAX_RETRIES must not be negative")
 	}
-	if cfg.ScheduleInterval, err = envDuration("SCHEDULE_INTERVAL", 24*time.Hour); err != nil {
+	if cfg.ScheduleInterval, err = envOptionalDuration("SCHEDULE_INTERVAL", 24*time.Hour); err != nil {
 		problems = append(problems, err.Error())
-	} else if cfg.ScheduleInterval < 0 {
-		problems = append(problems, "SCHEDULE_INTERVAL must not be negative")
+	}
+	if cfg.RunRetention, err = envOptionalDuration("RUN_RETENTION", 7*24*time.Hour); err != nil {
+		problems = append(problems, err.Error())
 	}
 
 	if len(problems) > 0 {
@@ -131,6 +134,22 @@ func getenv(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// envOptionalDuration parses a duration where zero means "disabled".
+func envOptionalDuration(key string, def time.Duration) (time.Duration, error) {
+	raw := os.Getenv(key)
+	if raw == "" {
+		return def, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", key, err)
+	}
+	if d < 0 {
+		return 0, fmt.Errorf("%s must not be negative", key)
+	}
+	return d, nil
 }
 
 func envDuration(key string, def time.Duration) (time.Duration, error) {

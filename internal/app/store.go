@@ -269,6 +269,19 @@ func (s *Store) FailStaleRuns(ctx context.Context) (int, error) {
 	return n, nil
 }
 
+// PruneRuns deletes the runs that finished before cutoff. Their log is stored on
+// the run row, so it goes with them. Running rows have no finish time and are
+// never pruned.
+func (s *Store) PruneRuns(ctx context.Context, cutoff time.Time) (int, error) {
+	n, err := s.client.Run.Delete().
+		Where(run.FinishedAtNEQ(types.UnixTime{}), run.FinishedAtLT(types.UnixTime(cutoff))).
+		Exec(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("prune runs: %w", err)
+	}
+	return n, nil
+}
+
 // RecentRuns returns the most recent records, newest first, without their logs.
 func (s *Store) RecentRuns(ctx context.Context, limit int) ([]RunRecord, error) {
 	return s.recentRuns(ctx, "", limit)

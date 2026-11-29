@@ -51,6 +51,10 @@ services:
       # events. Set to 0 to disable.
       SCHEDULE_INTERVAL: 24h
 
+      # How long finished runs and their logs are kept. Set to 0 to keep them
+      # forever.
+      RUN_RETENTION: 168h
+
       # Renovate container settings. Pin RENOVATE_IMAGE to a concrete version
       # instead of latest for reproducible runs.
       RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:latest

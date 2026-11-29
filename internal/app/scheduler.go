@@ -20,6 +20,8 @@ const (
 	// scheduleScanInterval is how often repositories without a recent run are
 	// looked for. The interval only needs to be precise for a 24h cadence.
 	scheduleScanInterval = 10 * time.Minute
+	// pruneInterval is how often runs past the retention window are removed.
+	pruneInterval = time.Hour
 )
 
 // Scheduler runs the pending runs of the queue table.
@@ -37,6 +39,7 @@ type Scheduler struct {
 
 	debounce         time.Duration
 	scheduleInterval time.Duration
+	retention        time.Duration
 	retries          int
 	backoff          time.Duration
 
@@ -58,6 +61,7 @@ func NewScheduler(ctx context.Context, cfg *Config, store *Store, executor Execu
 		instance:         randomToken(8),
 		debounce:         cfg.Debounce,
 		scheduleInterval: cfg.ScheduleInterval,
+		retention:        cfg.RunRetention,
 		retries:          cfg.MaxRetries,
 		backoff:          cfg.RetryBackoff,
 		nudge:            make(chan struct{}, 1),
@@ -104,10 +108,13 @@ func (s *Scheduler) loop() {
 	defer reclaim.Stop()
 	schedule := time.NewTicker(scheduleScanInterval)
 	defer schedule.Stop()
+	prune := time.NewTicker(pruneInterval)
+	defer prune.Stop()
 
 	if s.scheduleInterval > 0 {
 		s.queueStaleRepos()
 	}
+	s.pruneRuns()
 
 	for {
 		s.dispatch()
@@ -128,6 +135,9 @@ func (s *Scheduler) loop() {
 			if s.scheduleInterval > 0 {
 				s.queueStaleRepos()
 			}
+		case <-prune.C:
+			timer.Stop()
+			s.pruneRuns()
 		}
 	}
 }
@@ -244,6 +254,22 @@ func (s *Scheduler) heartbeat(id int) func() {
 		}
 	}()
 	return func() { close(done) }
+}
+
+// pruneRuns drops finished runs older than the retention window, together with
+// the log stored on the same row.
+func (s *Scheduler) pruneRuns() {
+	if s.retention <= 0 {
+		return
+	}
+	n, err := s.store.PruneRuns(s.runCtx, time.Now().Add(-s.retention))
+	if err != nil {
+		logger.Error().Err(err).Msg("prune old runs")
+		return
+	}
+	if n > 0 {
+		logger.Info().Int("runs", n).Dur("retention", s.retention).Msg("pruned old runs")
+	}
 }
 
 func (s *Scheduler) reclaimClaims() {

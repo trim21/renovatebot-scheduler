@@ -311,3 +311,34 @@ func TestSchedulerRunsDifferentReposConcurrently(t *testing.T) {
 		t.Fatalf("different repositories did not run concurrently: %d runs, max %d", runs, maxActive)
 	}
 }
+
+func TestSchedulerPrunesOldRuns(t *testing.T) {
+	store := newTestStore(t)
+	putRepo(t, store, "owner/repo")
+
+	ctx := context.Background()
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	if err := recordRun(store, RunRecord{
+		ID:         "old",
+		Repo:       "owner/repo",
+		Trigger:    "push",
+		StartedAt:  old,
+		FinishedAt: old,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	startTestScheduler(t, store, &fakeRunner{}, Config{
+		Debounce:     time.Millisecond,
+		Concurrency:  1,
+		RetryBackoff: time.Millisecond,
+		RunRetention: 7 * 24 * time.Hour,
+	})
+
+	if !waitFor(t, 2*time.Second, func() bool {
+		_, found := store.FindRun(ctx, "old")
+		return !found
+	}) {
+		t.Fatal("the run outside the retention window was not pruned on startup")
+	}
+}

@@ -460,3 +460,58 @@ func TestStoreSessionExpiryIgnoresTimeZone(t *testing.T) {
 		t.Fatalf("expected only the live session, got %+v", records)
 	}
 }
+
+func TestStorePruneRuns(t *testing.T) {
+	store, err := OpenStore(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	putRepo(t, store, "owner/repo")
+	ctx := context.Background()
+	now := time.Now()
+
+	record := func(id string, started time.Time, finished time.Time) {
+		t.Helper()
+		if err := recordRun(store, RunRecord{
+			ID:         id,
+			Repo:       "owner/repo",
+			Trigger:    "push",
+			StartedAt:  started,
+			FinishedAt: finished,
+			Log:        []byte("log of " + id),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record("old", now.Add(-8*24*time.Hour), now.Add(-8*24*time.Hour))
+	record("recent", now.Add(-time.Hour), now.Add(-time.Hour))
+	// A run still in progress has no finish time and must survive.
+	if err := store.StartRun(ctx, RunRecord{
+		ID:        "running",
+		Repo:      "owner/repo",
+		Trigger:   "push",
+		StartedAt: now.Add(-9 * 24 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := store.PruneRuns(ctx, now.Add(-7*24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("pruned %d runs, want 1", n)
+	}
+
+	if _, found := store.FindRun(ctx, "old"); found {
+		t.Fatal("the run outside the retention window was kept")
+	}
+	if record, found := store.FindRun(ctx, "recent"); !found || len(record.Log) == 0 {
+		t.Fatal("the recent run was pruned")
+	}
+	if _, found := store.FindRun(ctx, "running"); !found {
+		t.Fatal("an in-progress run was pruned")
+	}
+}
