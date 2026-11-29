@@ -50,8 +50,8 @@ type Scheduler struct {
 	wg        sync.WaitGroup
 }
 
-func NewScheduler(cfg *Config, store *Store, executor Executor) *Scheduler {
-	runCtx, runCancel := context.WithCancel(context.Background())
+func NewScheduler(ctx context.Context, cfg *Config, store *Store, executor Executor) *Scheduler {
+	runCtx, runCancel := context.WithCancel(ctx)
 	s := &Scheduler{
 		store:            store,
 		executor:         executor,
@@ -205,15 +205,18 @@ func (s *Scheduler) execute(entry QueueEntry) {
 		}
 	}
 
-	ctx := context.Background()
+	// The run context may be cancelled by a shutdown, but the outcome still has
+	// to be recorded.
+	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(s.runCtx), 30*time.Second)
+	defer cancel()
 	if s.runCtx.Err() != nil {
 		// Shutting down: keep the row pending so it runs on the next start.
-		if err := s.store.ReleaseQueue(ctx, entry.ID, s.instance); err != nil {
+		if err := s.store.ReleaseQueue(finishCtx, entry.ID, s.instance); err != nil {
 			logger.Error().Err(err).Str("repo", entry.Repo).Msg("release pending run")
 		}
 		return
 	}
-	if err := s.store.FinishQueue(ctx, entry.ID, s.instance); err != nil {
+	if err := s.store.FinishQueue(finishCtx, entry.ID, s.instance); err != nil {
 		logger.Error().Err(err).Str("repo", entry.Repo).Msg("finish pending run")
 		return
 	}
@@ -274,7 +277,9 @@ func (s *Scheduler) Stop(timeout time.Duration) {
 	}
 	s.runCancel()
 
-	n, err := s.store.ReleaseClaims(context.Background(), s.instance)
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(s.runCtx), 30*time.Second)
+	defer cancel()
+	n, err := s.store.ReleaseClaims(releaseCtx, s.instance)
 	if err != nil {
 		logger.Error().Err(err).Msg("release claims")
 	} else if n > 0 {

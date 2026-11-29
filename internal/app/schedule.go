@@ -22,7 +22,7 @@ func (s *Scheduler) queueStaleRepos() {
 	}
 
 	queued := 0
-	for _, repo := range s.store.List() {
+	for _, repo := range s.store.List(ctx) {
 		if _, ok := recent[repo.FullName]; ok {
 			continue
 		}

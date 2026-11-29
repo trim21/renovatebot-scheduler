@@ -69,11 +69,11 @@ func waitFor(t *testing.T, timeout time.Duration, cond func() bool) bool {
 // newTestScheduler starts a scheduler on a fresh store with no periodic runs.
 func newTestScheduler(t *testing.T, backend runner.Runner, cfg Config) (*Scheduler, *Store) {
 	t.Helper()
-	store, err := OpenStore(t.TempDir())
+	store, err := OpenStore(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	scheduler := NewScheduler(&cfg, store, newExecutor(backend, store, time.Minute))
+	scheduler := NewScheduler(context.Background(), &cfg, store, newExecutor(backend, store, time.Minute))
 	t.Cleanup(func() {
 		scheduler.Stop(2 * time.Second)
 		_ = store.Close()
@@ -157,7 +157,7 @@ func TestSchedulerStopRejectsNewWork(t *testing.T) {
 
 func TestSchedulerKeepsPendingRuns(t *testing.T) {
 	dir := t.TempDir()
-	store, err := OpenStore(dir)
+	store, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestSchedulerKeepsPendingRuns(t *testing.T) {
 
 	// The debounce window outlives the scheduler, so the run is still pending
 	// when it stops; a restart must find it in the queue.
-	scheduler := NewScheduler(&Config{Debounce: time.Hour, Concurrency: 1, RetryBackoff: time.Millisecond}, store, newExecutor(&fakeRunner{}, store, time.Minute))
+	scheduler := NewScheduler(context.Background(), &Config{Debounce: time.Hour, Concurrency: 1, RetryBackoff: time.Millisecond}, store, newExecutor(&fakeRunner{}, store, time.Minute))
 	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", false); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestSchedulerKeepsPendingRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reopened, err := OpenStore(dir)
+	reopened, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}

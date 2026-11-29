@@ -96,14 +96,14 @@ func (r *Runner) Run(ctx context.Context, req runner.RunRequest, log io.Writer) 
 
 	if len(r.cfg.ExtraConfig) > 0 {
 		if err := r.copyConfig(ctx, created.ID); err != nil {
-			r.remove(created.ID, log)
+			r.remove(ctx, created.ID, log)
 			return runner.RunResult{ExitCode: -1, Err: err}
 		}
 		_, _ = fmt.Fprintf(log, "# renovate config: %d bytes\n", len(r.cfg.ExtraConfig))
 	}
 
 	if _, err := r.client.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
-		r.remove(created.ID, log)
+		r.remove(ctx, created.ID, log)
 		return runner.RunResult{ExitCode: -1, Err: fmt.Errorf("start container: %w", err)}
 	}
 
@@ -134,7 +134,7 @@ func (r *Runner) Run(ctx context.Context, req runner.RunRequest, log io.Writer) 
 	if waitErr != nil {
 		// The container may still be running after a timeout, so stop it before
 		// draining the log stream.
-		r.remove(created.ID, log)
+		r.remove(ctx, created.ID, log)
 	}
 
 	select {
@@ -152,7 +152,7 @@ func (r *Runner) Run(ctx context.Context, req runner.RunRequest, log io.Writer) 
 		return runner.RunResult{ExitCode: -1, Err: waitErr}
 	}
 
-	r.remove(created.ID, log)
+	r.remove(ctx, created.ID, log)
 
 	return runner.RunResult{ExitCode: exitCode}
 }
@@ -343,7 +343,7 @@ func (r *Runner) chownMount(ctx context.Context, m Mount) error {
 	if err != nil {
 		return fmt.Errorf("create permission fixer for %s: %w", m.Source, err)
 	}
-	defer r.remove(created.ID, io.Discard)
+	defer r.remove(ctx, created.ID, io.Discard)
 
 	if _, err := r.client.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
 		return fmt.Errorf("start permission fixer for %s: %w", m.Source, err)
@@ -456,8 +456,9 @@ func (r *Runner) ensureImage(ctx context.Context, log io.Writer) error {
 	return nil
 }
 
-func (r *Runner) remove(id string, w io.Writer) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+func (r *Runner) remove(ctx context.Context, id string, w io.Writer) {
+	// The run context may already be cancelled, but the container still has to go.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
 
 	if _, err := r.client.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true}); err != nil {

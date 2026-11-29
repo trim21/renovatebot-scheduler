@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -43,6 +44,7 @@ func (s *Server) Handler() http.Handler {
 	mux := chi.NewRouter()
 	mux.Get("/", s.handleIndex)
 	mux.Get("/repos", s.handleRepos)
+	mux.Get("/repos/{owner}/{name}", s.handleRepo)
 	mux.Get("/login", s.auth.handleLogin)
 	mux.Get("/oauth/callback", s.auth.handleCallback)
 	mux.Post("/logout", s.auth.handleLogout)
@@ -73,6 +75,17 @@ var templateFuncs = template.FuncMap{
 	"fmtDuration": func(d time.Duration) string {
 		return d.Round(time.Second).String()
 	},
+	"repoURL": repoURL,
+}
+
+// repoURL is the management page of a repository; the route keeps owner and
+// name as separate segments.
+func repoURL(fullName string) string {
+	owner, name, ok := strings.Cut(fullName, "/")
+	if !ok {
+		return "/repos/" + url.PathEscape(fullName)
+	}
+	return "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name)
 }
 
 type repoRow struct {
@@ -80,6 +93,9 @@ type repoRow struct {
 	DefaultBranch string
 	Status        RepoStatus
 	LastRun       time.Time
+	// Tracked is set on the browse page for repositories that are tracked but
+	// disabled, so they get a link to their management page.
+	Tracked bool
 }
 
 // WorkerState is the scheduling state of one repository.
@@ -133,6 +149,16 @@ type pageData struct {
 	Log        string
 }
 
+// repoPage is the data of the per-repository page.
+type repoPage struct {
+	Login  string
+	CSRF   string
+	Error  string
+	Repo   *TrackedRepo
+	Status RepoStatus
+	Runs   []RunRecord
+}
+
 func (s *Server) session(r *http.Request) *Session {
 	return s.auth.session(r)
 }
@@ -146,7 +172,7 @@ func (s *Server) requireSession(w http.ResponseWriter, r *http.Request) (*Sessio
 	return sess, true
 }
 
-func (s *Server) render(w http.ResponseWriter, name string, data pageData) {
+func (s *Server) render(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.tmpl.ExecuteTemplate(w, name, data); err != nil {
 		logger.Error().Err(err).Str("template", name).Msg("render template")
@@ -226,26 +252,62 @@ func (s *Server) handleRepos(w http.ResponseWriter, r *http.Request) {
 	}
 
 	enabled := make(map[string]bool, len(data.Enabled))
-	for _, repo := range s.store.List() {
+	for _, repo := range s.store.List(ctx) {
 		enabled[repo.FullName] = true
 	}
+	tracked := s.store.TrackedNames(ctx)
 	for _, repo := range visible {
 		if enabled[repo.FullName] || !repo.Permissions.Admin {
 			continue
 		}
+		_, isTracked := tracked[repo.FullName]
 		data.Other = append(data.Other, repoRow{
 			FullName:      repo.FullName,
 			DefaultBranch: repo.DefaultBranch,
+			Tracked:       isTracked,
 		})
 	}
 
 	s.render(w, "repos", data)
 }
 
+// handleRepo shows one repository: its scheduling state, the management
+// actions, and its recent runs. It is the page that reaches a disabled
+// repository, which no longer appears on the homepage.
+func (s *Server) handleRepo(w http.ResponseWriter, r *http.Request) {
+	sess, ok := s.requireSession(w, r)
+	if !ok {
+		return
+	}
+
+	fullName := chi.URLParam(r, "owner") + "/" + chi.URLParam(r, "name")
+	repo, tracked := s.store.GetTracked(r.Context(), fullName)
+	if !tracked {
+		writeError(w, http.StatusNotFound, "repository is not managed by this scheduler")
+		return
+	}
+
+	data := repoPage{Login: sess.Login, CSRF: sess.CSRF, Repo: repo}
+	data.Status = RepoStatus{Repo: repo.FullName, State: WorkerStateIdle}
+	if statuses, err := s.repoStatuses(r.Context()); err != nil {
+		logger.Error().Err(err).Msg("load repository state")
+	} else if status, ok := statuses[repo.FullName]; ok {
+		data.Status = status
+	}
+
+	runs, err := s.store.RunsForRepo(r.Context(), repo.FullName, 100)
+	if err != nil {
+		logger.Error().Err(err).Str("repo", repo.FullName).Msg("load runs")
+	}
+	data.Runs = runs
+
+	s.render(w, "repo", data)
+}
+
 // logout drops the session and its cookie, then sends the browser to /login.
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if sess := s.session(r); sess != nil {
-		s.auth.sessions.Delete(sess.ID)
+		s.auth.sessions.Delete(r.Context(), sess.ID)
 	}
 	s.auth.clearSessionCookie(w)
 	http.Redirect(w, r, "/login", http.StatusFound)
@@ -334,7 +396,7 @@ func (s *Server) handleEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.store.Put(&TrackedRepo{
+	if err := s.store.Put(ctx, &TrackedRepo{
 		FullName:      fullName,
 		DefaultBranch: target.DefaultBranch,
 		HookID:        hook.ID,
@@ -355,7 +417,17 @@ func (s *Server) handleEnable(w http.ResponseWriter, r *http.Request) {
 	if err := s.sched.Enqueue(r.Context(), fullName, "enable", true); err != nil {
 		logger.Error().Err(err).Str("repo", fullName).Msg("queue initial run")
 	}
-	http.Redirect(w, r, "/repos", http.StatusFound)
+	redirectAfterForm(w, r, "/repos")
+}
+
+// redirectAfterForm returns to the page the form was submitted from, but only
+// within this site.
+func redirectAfterForm(w http.ResponseWriter, r *http.Request, fallback string) {
+	target := r.PostFormValue("next")
+	if !strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") || strings.ContainsAny(target, "\r\n") {
+		target = fallback
+	}
+	http.Redirect(w, r, target, http.StatusFound)
 }
 
 func (s *Server) removeManagedHooks(ctx context.Context, token, fullName string) error {
@@ -381,7 +453,7 @@ func (s *Server) handleDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fullName := strings.TrimSpace(r.PostFormValue("repo"))
-	repo, tracked := s.store.Get(fullName)
+	repo, tracked := s.store.Get(r.Context(), fullName)
 	if !tracked {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
@@ -395,12 +467,12 @@ func (s *Server) handleDisable(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.ClearQueue(ctx, fullName); err != nil {
 		logger.Warn().Err(err).Str("repo", fullName).Msg("clear pending run")
 	}
-	if err := s.store.Disable(fullName); err != nil {
+	if err := s.store.Disable(ctx, fullName); err != nil {
 		writeError(w, http.StatusInternalServerError, "disable repository: "+err.Error())
 		return
 	}
 	logger.Info().Str("repo", fullName).Str("by", sess.Login).Msg("repository disabled")
-	http.Redirect(w, r, "/", http.StatusFound)
+	redirectAfterForm(w, r, "/")
 }
 
 func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
@@ -409,7 +481,7 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fullName := strings.TrimSpace(r.PostFormValue("repo"))
-	repo, tracked := s.store.Get(fullName)
+	repo, tracked := s.store.Get(r.Context(), fullName)
 	if !tracked {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
@@ -420,7 +492,7 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 
 	s.deleteHook(ctx, sess, repo)
 
-	if err := s.store.Delete(fullName); err != nil {
+	if err := s.store.Delete(ctx, fullName); err != nil {
 		writeError(w, http.StatusInternalServerError, "delete repository: "+err.Error())
 		return
 	}
@@ -445,7 +517,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fullName := strings.TrimSpace(r.PostFormValue("repo"))
-	if _, tracked := s.store.Get(fullName); !tracked {
+	if _, tracked := s.store.Get(r.Context(), fullName); !tracked {
 		writeError(w, http.StatusNotFound, "repository is not enabled")
 		return
 	}
@@ -467,9 +539,9 @@ func (s *Server) handleRuns(w http.ResponseWriter, r *http.Request) {
 	var runs []RunRecord
 	var err error
 	if repoFilter == "" {
-		runs, err = s.store.RecentRuns(200)
+		runs, err = s.store.RecentRuns(r.Context(), 200)
 	} else {
-		runs, err = s.store.RunsForRepo(repoFilter, 200)
+		runs, err = s.store.RunsForRepo(r.Context(), repoFilter, 200)
 	}
 
 	data := pageData{Login: sess.Login, CSRF: sess.CSRF, Runs: runs, RepoFilter: repoFilter}
@@ -488,12 +560,12 @@ func (s *Server) handleRunDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
-	record, found := s.store.FindRun(id)
+	record, found := s.store.FindRun(r.Context(), id)
 	if !found {
 		writeError(w, http.StatusNotFound, "run not found")
 		return
 	}
-	logText, err := s.store.ReadRunLog(id, runLogLines)
+	logText, err := s.store.ReadRunLog(r.Context(), id, runLogLines)
 	if err != nil {
 		logText = "could not read log: " + err.Error()
 	}
@@ -513,12 +585,12 @@ func (s *Server) handleRunLogAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
-	record, found := s.store.FindRun(id)
+	record, found := s.store.FindRun(r.Context(), id)
 	if !found {
 		http.Error(w, "run not found", http.StatusNotFound)
 		return
 	}
-	logText, err := s.store.ReadRunLog(id, runLogLines)
+	logText, err := s.store.ReadRunLog(r.Context(), id, runLogLines)
 	if err != nil {
 		logger.Error().Err(err).Str("run", id).Msg("read run log")
 		http.Error(w, "could not read log", http.StatusInternalServerError)
@@ -545,7 +617,7 @@ func (s *Server) handleStatusAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make(map[string]repoStatusJSON)
-	for _, repo := range s.store.List() {
+	for _, repo := range s.store.List(r.Context()) {
 		status := statuses[repo.FullName]
 		if status.State == "" {
 			status.State = WorkerStateIdle
@@ -561,7 +633,7 @@ func (s *Server) handleStatusAPI(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	hookToken := chi.URLParam(r, "token")
-	repo, ok := s.store.GetByToken(hookToken)
+	repo, ok := s.store.GetByToken(r.Context(), hookToken)
 	if !ok {
 		http.NotFound(w, r)
 		return

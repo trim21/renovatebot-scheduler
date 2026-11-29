@@ -9,7 +9,7 @@
 <tbody>
 {{range .Other}}
 <tr>
-<td><code>{{.FullName}}</code></td>
+<td>{{if .Tracked}}<a href="{{repoURL .FullName}}"><code>{{.FullName}}</code></a>{{else}}<code>{{.FullName}}</code>{{end}}</td>
 <td>{{.DefaultBranch}}</td>
 <td><form method="post" action="/repos/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="repo" value="{{.FullName}}"><button class="button">Enable</button></form></td>
 </tr>

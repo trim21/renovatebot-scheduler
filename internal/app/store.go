@@ -29,6 +29,7 @@ type TrackedRepo struct {
 	DefaultBranch string
 	HookID        int64
 	HookToken     string
+	Enabled       bool
 	EnabledBy     string
 	EnabledAt     time.Time
 }
@@ -77,7 +78,7 @@ const (
 	dbDialect = dialect.SQLite
 )
 
-func OpenStore(dir string) (*Store, error) {
+func OpenStore(ctx context.Context, dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
@@ -90,7 +91,7 @@ func OpenStore(dir string) (*Store, error) {
 	}
 
 	client := ent.NewClient(ent.Driver(entsql.OpenDB(dbDialect, db)))
-	if err := client.Schema.Create(context.Background()); err != nil {
+	if err := client.Schema.Create(ctx); err != nil {
 		_ = client.Close()
 		return nil, fmt.Errorf("migrate schema: %w", err)
 	}
@@ -102,11 +103,11 @@ func (s *Store) Close() error {
 	return s.client.Close()
 }
 
-func (s *Store) List() []*TrackedRepo {
+func (s *Store) List(ctx context.Context) []*TrackedRepo {
 	rows, err := s.client.Repo.Query().
 		Where(repo.EnabledEQ(true)).
 		Order(ent.Asc(repo.FieldFullName)).
-		All(context.Background())
+		All(ctx)
 	if err != nil {
 		logger.Error().Err(err).Msg("list repositories")
 		return nil
@@ -118,10 +119,10 @@ func (s *Store) List() []*TrackedRepo {
 	return out
 }
 
-func (s *Store) Get(fullName string) (*TrackedRepo, bool) {
+func (s *Store) Get(ctx context.Context, fullName string) (*TrackedRepo, bool) {
 	row, err := s.client.Repo.Query().
 		Where(repo.FullNameEQ(fullName), repo.EnabledEQ(true)).
-		Only(context.Background())
+		Only(ctx)
 	if err != nil {
 		if !ent.IsNotFound(err) {
 			logger.Error().Err(err).Str("repo", fullName).Msg("get repository")
@@ -131,10 +132,40 @@ func (s *Store) Get(fullName string) (*TrackedRepo, bool) {
 	return toTrackedRepo(row), true
 }
 
-func (s *Store) GetByToken(token string) (*TrackedRepo, bool) {
+// GetTracked returns a repository whether or not it is enabled. The management
+// pages need disabled repositories too, so that they can be enabled again or
+// deleted.
+func (s *Store) GetTracked(ctx context.Context, fullName string) (*TrackedRepo, bool) {
+	row, err := s.client.Repo.Query().
+		Where(repo.FullNameEQ(fullName)).
+		Only(ctx)
+	if err != nil {
+		if !ent.IsNotFound(err) {
+			logger.Error().Err(err).Str("repo", fullName).Msg("get tracked repository")
+		}
+		return nil, false
+	}
+	return toTrackedRepo(row), true
+}
+
+// TrackedNames returns the name of every tracked repository, enabled or not.
+func (s *Store) TrackedNames(ctx context.Context) map[string]struct{} {
+	rows, err := s.client.Repo.Query().Select(repo.FieldFullName).All(ctx)
+	if err != nil {
+		logger.Error().Err(err).Msg("list tracked repositories")
+		return nil
+	}
+	out := make(map[string]struct{}, len(rows))
+	for _, row := range rows {
+		out[row.FullName] = struct{}{}
+	}
+	return out
+}
+
+func (s *Store) GetByToken(ctx context.Context, token string) (*TrackedRepo, bool) {
 	row, err := s.client.Repo.Query().
 		Where(repo.HookTokenEQ(token), repo.EnabledEQ(true)).
-		Only(context.Background())
+		Only(ctx)
 	if err != nil {
 		if !ent.IsNotFound(err) {
 			logger.Error().Err(err).Msg("get repository by hook token")
@@ -144,8 +175,7 @@ func (s *Store) GetByToken(token string) (*TrackedRepo, bool) {
 	return toTrackedRepo(row), true
 }
 
-func (s *Store) Put(t *TrackedRepo) error {
-	ctx := context.Background()
+func (s *Store) Put(ctx context.Context, t *TrackedRepo) error {
 	exists, err := s.client.Repo.Query().Where(repo.FullNameEQ(t.FullName)).Exist(ctx)
 	if err != nil {
 		return fmt.Errorf("look up repository: %w", err)
@@ -176,23 +206,23 @@ func (s *Store) Put(t *TrackedRepo) error {
 }
 
 // Disable stops scheduling a repository while keeping its run history.
-func (s *Store) Disable(fullName string) error {
+func (s *Store) Disable(ctx context.Context, fullName string) error {
 	return s.client.Repo.Update().
 		Where(repo.FullNameEQ(fullName)).
 		SetEnabled(false).
-		Exec(context.Background())
+		Exec(ctx)
 }
 
 // Delete removes a repository together with its run history.
-func (s *Store) Delete(fullName string) error {
-	_, err := s.client.Repo.Delete().Where(repo.FullNameEQ(fullName)).Exec(context.Background())
+func (s *Store) Delete(ctx context.Context, fullName string) error {
+	_, err := s.client.Repo.Delete().Where(repo.FullNameEQ(fullName)).Exec(ctx)
 	return err
 }
 
 // StartRun records a run that is about to execute, so it shows up in the
 // history while it is still in progress.
-func (s *Store) StartRun(record RunRecord) error {
-	repoID, err := s.repoID(context.Background(), record.Repo)
+func (s *Store) StartRun(ctx context.Context, record RunRecord) error {
+	repoID, err := s.repoID(ctx, record.Repo)
 	if err != nil {
 		return err
 	}
@@ -203,7 +233,7 @@ func (s *Store) StartRun(record RunRecord) error {
 		SetAttempt(record.Attempt).
 		SetStartedAt(types.UnixTime(record.StartedAt)).
 		SetExitCode(-1).
-		Save(context.Background())
+		Save(ctx)
 	if err != nil {
 		return fmt.Errorf("start run: %w", err)
 	}
@@ -211,7 +241,7 @@ func (s *Store) StartRun(record RunRecord) error {
 }
 
 // FinishRun stores the outcome and log of a run started with StartRun.
-func (s *Store) FinishRun(record RunRecord) error {
+func (s *Store) FinishRun(ctx context.Context, record RunRecord) error {
 	builder := s.client.Run.UpdateOneID(record.ID).
 		SetFinishedAt(types.UnixTime(record.FinishedAt)).
 		SetExitCode(record.ExitCode).
@@ -219,20 +249,20 @@ func (s *Store) FinishRun(record RunRecord) error {
 	if len(record.Log) > 0 {
 		builder = builder.SetLog(record.Log)
 	}
-	if err := builder.Exec(context.Background()); err != nil {
+	if err := builder.Exec(ctx); err != nil {
 		return fmt.Errorf("finish run: %w", err)
 	}
 	return nil
 }
 
 // FailStaleRuns marks runs left in progress by a previous process as failed.
-func (s *Store) FailStaleRuns() (int, error) {
+func (s *Store) FailStaleRuns(ctx context.Context) (int, error) {
 	n, err := s.client.Run.Update().
 		Where(run.FinishedAtIsNil()).
 		SetFinishedAt(types.UnixTime(time.Now())).
 		SetExitCode(-1).
 		SetError("interrupted by scheduler restart").
-		Save(context.Background())
+		Save(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("fail stale runs: %w", err)
 	}
@@ -240,17 +270,17 @@ func (s *Store) FailStaleRuns() (int, error) {
 }
 
 // RecentRuns returns the most recent records, newest first, without their logs.
-func (s *Store) RecentRuns(limit int) ([]RunRecord, error) {
-	return s.recentRuns("", limit)
+func (s *Store) RecentRuns(ctx context.Context, limit int) ([]RunRecord, error) {
+	return s.recentRuns(ctx, "", limit)
 }
 
 // RunsForRepo returns the most recent records of one repository, newest first,
 // without their logs.
-func (s *Store) RunsForRepo(fullName string, limit int) ([]RunRecord, error) {
-	return s.recentRuns(fullName, limit)
+func (s *Store) RunsForRepo(ctx context.Context, fullName string, limit int) ([]RunRecord, error) {
+	return s.recentRuns(ctx, fullName, limit)
 }
 
-func (s *Store) recentRuns(fullName string, limit int) ([]RunRecord, error) {
+func (s *Store) recentRuns(ctx context.Context, fullName string, limit int) ([]RunRecord, error) {
 	query := s.client.Run.Query().
 		Select(
 			run.FieldID,
@@ -271,7 +301,7 @@ func (s *Store) recentRuns(fullName string, limit int) ([]RunRecord, error) {
 		query = query.Limit(limit)
 	}
 
-	rows, err := query.All(context.Background())
+	rows, err := query.All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -282,8 +312,8 @@ func (s *Store) recentRuns(fullName string, limit int) ([]RunRecord, error) {
 	return out, nil
 }
 
-func (s *Store) FindRun(id string) (RunRecord, bool) {
-	row, err := s.client.Run.Query().Where(run.IDEQ(id)).WithRepo().Only(context.Background())
+func (s *Store) FindRun(ctx context.Context, id string) (RunRecord, bool) {
+	row, err := s.client.Run.Query().Where(run.IDEQ(id)).WithRepo().Only(ctx)
 	if err != nil {
 		if !ent.IsNotFound(err) {
 			logger.Error().Err(err).Str("run", id).Msg("find run")
@@ -295,8 +325,8 @@ func (s *Store) FindRun(id string) (RunRecord, bool) {
 
 // UpdateRunLog stores the log captured so far for a run that is still in
 // progress.
-func (s *Store) UpdateRunLog(id string, log []byte) error {
-	if err := s.client.Run.UpdateOneID(id).SetLog(log).Exec(context.Background()); err != nil {
+func (s *Store) UpdateRunLog(ctx context.Context, id string, log []byte) error {
+	if err := s.client.Run.UpdateOneID(id).SetLog(log).Exec(ctx); err != nil {
 		return fmt.Errorf("update run log: %w", err)
 	}
 	return nil
@@ -347,8 +377,8 @@ func (s *Store) ReposWithLastRun(ctx context.Context) ([]RepoWithLastRun, error)
 }
 
 // ReadRunLog returns the last maxLines lines of a run log.
-func (s *Store) ReadRunLog(id string, maxLines int) (string, error) {
-	row, err := s.client.Run.Query().Select(run.FieldLog).Where(run.IDEQ(id)).Only(context.Background())
+func (s *Store) ReadRunLog(ctx context.Context, id string, maxLines int) (string, error) {
+	row, err := s.client.Run.Query().Select(run.FieldLog).Where(run.IDEQ(id)).Only(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -380,10 +410,10 @@ func toSessionRecord(row *ent.Session) SessionRecord {
 }
 
 // LoadSessions returns the stored sessions that have not expired yet.
-func (s *Store) LoadSessions() ([]SessionRecord, error) {
+func (s *Store) LoadSessions(ctx context.Context) ([]SessionRecord, error) {
 	rows, err := s.client.Session.Query().
 		Where(session.ExpiresAtGT(types.UnixTime(time.Now()))).
-		All(context.Background())
+		All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load sessions: %w", err)
 	}
@@ -394,7 +424,7 @@ func (s *Store) LoadSessions() ([]SessionRecord, error) {
 	return out, nil
 }
 
-func (s *Store) PutSession(record SessionRecord) error {
+func (s *Store) PutSession(ctx context.Context, record SessionRecord) error {
 	_, err := s.client.Session.Create().
 		SetID(record.ID).
 		SetLogin(record.Login).
@@ -403,7 +433,7 @@ func (s *Store) PutSession(record SessionRecord) error {
 		SetAccessToken(record.AccessToken).
 		SetRefreshToken(record.RefreshToken).
 		SetTokenExpiry(types.UnixTime(record.TokenExpiry)).
-		Save(context.Background())
+		Save(ctx)
 	if err != nil {
 		return fmt.Errorf("save session: %w", err)
 	}
@@ -412,24 +442,24 @@ func (s *Store) PutSession(record SessionRecord) error {
 
 // UpdateSessionToken stores a refreshed OAuth token. Forgejo rotates the
 // refresh token on every use, so the persisted copy has to follow.
-func (s *Store) UpdateSessionToken(id string, token *oauthToken) error {
+func (s *Store) UpdateSessionToken(ctx context.Context, id string, token *oauthToken) error {
 	err := s.client.Session.Update().
 		Where(session.IDEQ(id)).
 		SetAccessToken(token.AccessToken).
 		SetRefreshToken(token.RefreshToken).
 		SetTokenExpiry(types.UnixTime(token.expiry)).
-		Exec(context.Background())
+		Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("update session token: %w", err)
 	}
 	return nil
 }
 
-func (s *Store) DeleteSessions(ids ...string) error {
+func (s *Store) DeleteSessions(ctx context.Context, ids ...string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	_, err := s.client.Session.Delete().Where(session.IDIn(ids...)).Exec(context.Background())
+	_, err := s.client.Session.Delete().Where(session.IDIn(ids...)).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("delete sessions: %w", err)
 	}
@@ -437,10 +467,10 @@ func (s *Store) DeleteSessions(ids ...string) error {
 }
 
 // DeleteExpiredSessions removes sessions whose lifetime has ended.
-func (s *Store) DeleteExpiredSessions() error {
+func (s *Store) DeleteExpiredSessions(ctx context.Context) error {
 	_, err := s.client.Session.Delete().
 		Where(session.ExpiresAtLT(types.UnixTime(time.Now()))).
-		Exec(context.Background())
+		Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("delete expired sessions: %w", err)
 	}
@@ -453,6 +483,7 @@ func toTrackedRepo(row *ent.Repo) *TrackedRepo {
 		DefaultBranch: row.DefaultBranch,
 		HookID:        row.HookID,
 		HookToken:     row.HookToken,
+		Enabled:       row.Enabled,
 		EnabledBy:     row.EnabledBy,
 		EnabledAt:     row.EnabledAt.Time(),
 	}

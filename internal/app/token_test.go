@@ -42,12 +42,12 @@ func tokenServer(t *testing.T, status int, calls *atomic.Int32) *httptest.Server
 
 func newTestAuth(t *testing.T, serverURL string) (*Auth, *Store) {
 	t.Helper()
-	store, err := OpenStore(t.TempDir())
+	store, err := OpenStore(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	return NewAuth(&Config{
+	return NewAuth(context.Background(), &Config{
 		ForgejoURL:        serverURL,
 		OAuthClientID:     "client",
 		OAuthClientSecret: "secret",
@@ -152,12 +152,12 @@ func TestSessionSurvivesRestart(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	db, err := OpenStore(dir)
+	db, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	auth := NewAuth(cfg, nil, db)
-	sess, err := auth.sessions.Create("alice", &oauthToken{
+	auth := NewAuth(context.Background(), cfg, nil, db)
+	sess, err := auth.sessions.Create(context.Background(), "alice", &oauthToken{
 		AccessToken:  "old-access",
 		RefreshToken: "old-refresh",
 		expiry:       time.Now().Add(-time.Minute),
@@ -172,14 +172,14 @@ func TestSessionSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reopened, err := OpenStore(dir)
+	reopened, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
 
-	restarted := NewAuth(cfg, nil, reopened)
-	restored := restarted.sessions.Get(sess.ID)
+	restarted := NewAuth(context.Background(), cfg, nil, reopened)
+	restored := restarted.sessions.Get(context.Background(), sess.ID)
 	if restored == nil {
 		t.Fatal("session was not restored after restart")
 	}
@@ -192,7 +192,7 @@ func TestSessionSurvivesRestart(t *testing.T) {
 		t.Fatalf("restored session could not refresh its token: %q (err %v)", token, err)
 	}
 
-	records, err := reopened.LoadSessions()
+	records, err := reopened.LoadSessions(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

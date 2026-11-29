@@ -26,7 +26,7 @@ func (b *blockingBackend) Run(_ context.Context, _ runner.RunRequest, log io.Wri
 }
 
 func TestExecutorShowsRunningRun(t *testing.T) {
-	store, err := OpenStore(t.TempDir())
+	store, err := OpenStore(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestExecutorShowsRunningRun(t *testing.T) {
 
 	<-backend.started
 
-	runs, err := store.RecentRuns(10)
+	runs, err := store.RecentRuns(context.Background(), 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,10 +51,10 @@ func TestExecutorShowsRunningRun(t *testing.T) {
 		t.Fatalf("expected one running run, got %+v", runs)
 	}
 
-	if err := store.UpdateRunLog(runs[0].ID, []byte("first line\n")); err != nil {
+	if err := store.UpdateRunLog(context.Background(), runs[0].ID, []byte("first line\n")); err != nil {
 		t.Fatal(err)
 	}
-	text, err := store.ReadRunLog(runs[0].ID, 10)
+	text, err := store.ReadRunLog(context.Background(), runs[0].ID, 10)
 	if err != nil || text != "first line" {
 		t.Fatalf("unexpected in-progress log: %q (err %v)", text, err)
 	}
@@ -64,14 +64,14 @@ func TestExecutorShowsRunningRun(t *testing.T) {
 		t.Fatalf("unexpected result: %+v", result)
 	}
 
-	runs, err = store.RecentRuns(10)
+	runs, err = store.RecentRuns(context.Background(), 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(runs) != 1 || runs[0].Running || runs[0].ExitCode != 3 {
 		t.Fatalf("run not finished correctly: %+v", runs)
 	}
-	text, err = store.ReadRunLog(runs[0].ID, 10)
+	text, err = store.ReadRunLog(context.Background(), runs[0].ID, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,26 +81,26 @@ func TestExecutorShowsRunningRun(t *testing.T) {
 }
 
 func TestFlushLogsWritesWhileRunning(t *testing.T) {
-	store, err := OpenStore(t.TempDir())
+	store, err := OpenStore(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
 
 	putRepo(t, store, "owner/repo")
-	if err := store.StartRun(RunRecord{ID: "run-flush", Repo: "owner/repo", StartedAt: time.Now()}); err != nil {
+	if err := store.StartRun(context.Background(), RunRecord{ID: "run-flush", Repo: "owner/repo", StartedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 
 	writer := &tailWriter{max: 1 << 10}
 	_, _ = fmt.Fprintln(writer, "partial output")
 
-	stop := flushLogs(store, "run-flush", writer, 5*time.Millisecond)
+	stop := flushLogs(context.Background(), store, "run-flush", writer, 5*time.Millisecond)
 	defer stop()
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		text, err := store.ReadRunLog("run-flush", 10)
+		text, err := store.ReadRunLog(context.Background(), "run-flush", 10)
 		if err != nil {
 			t.Fatal(err)
 		}

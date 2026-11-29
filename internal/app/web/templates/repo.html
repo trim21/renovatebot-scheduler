@@ -1,0 +1,23 @@
+{{define "repo"}}{{template "head" .}}
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<h2><code>{{.Repo.FullName}}</code></h2>
+<p class="muted">
+{{if .Repo.Enabled}}enabled{{else}}disabled{{end}} by <strong>{{.Repo.EnabledBy}}</strong> {{fmtTime .Repo.EnabledAt}} ·
+default branch <code>{{.Repo.DefaultBranch}}</code> ·
+status <span data-repo="{{.Repo.FullName}}" class="state-{{.Status.State}}">{{.Status.State}}</span>{{if .Status.Queued}} +{{.Status.Queued}}{{end}} ·
+<a href="/runs?repo={{.Repo.FullName}}">all runs</a>
+</p>
+
+{{if .Repo.Enabled}}
+<form method="post" action="/repos/run"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="repo" value="{{.Repo.FullName}}"><input type="hidden" name="next" value="{{repoURL .Repo.FullName}}"><button class="button">Run now</button></form>
+<form method="post" action="/repos/disable"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="repo" value="{{.Repo.FullName}}"><input type="hidden" name="next" value="{{repoURL .Repo.FullName}}"><button class="button">Disable</button></form>
+{{else}}
+<form method="post" action="/repos/enable"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="repo" value="{{.Repo.FullName}}"><input type="hidden" name="next" value="{{repoURL .Repo.FullName}}"><button class="button">Enable</button></form>
+{{end}}
+<form method="post" action="/repos/delete" onsubmit="return confirm('Delete {{.Repo.FullName}} and its run history? This cannot be undone.')"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="repo" value="{{.Repo.FullName}}"><button class="button">Delete</button></form>
+
+<h3>Run history</h3>
+{{template "runs_table" .}}
+
+<script src="/static/status.js" defer></script>
+{{template "foot" .}}{{end}}

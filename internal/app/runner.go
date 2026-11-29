@@ -55,7 +55,7 @@ const flushLogInterval = 2 * time.Second
 
 // flushLogs periodically stores the log captured so far. The returned function
 // stops the flusher and waits for it to exit.
-func flushLogs(store *Store, runID string, writer *tailWriter, interval time.Duration) func() {
+func flushLogs(ctx context.Context, store *Store, runID string, writer *tailWriter, interval time.Duration) func() {
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
@@ -65,7 +65,7 @@ func flushLogs(store *Store, runID string, writer *tailWriter, interval time.Dur
 		for {
 			select {
 			case <-ticker.C:
-				if err := store.UpdateRunLog(runID, writer.Bytes()); err != nil {
+				if err := store.UpdateRunLog(ctx, runID, writer.Bytes()); err != nil {
 					logger.Warn().Err(err).Str("run", runID).Msg("flush run log")
 				}
 			case <-stop:
@@ -130,10 +130,10 @@ func (e *executor) Run(ctx context.Context, req runner.RunRequest) runner.RunRes
 		StartedAt: started,
 	}
 	var stopFlush func()
-	if err := e.store.StartRun(record); err != nil {
+	if err := e.store.StartRun(ctx, record); err != nil {
 		logger.Error().Err(err).Str("repo", req.Repo).Str("run", runID).Msg("record run start")
 	} else {
-		stopFlush = flushLogs(e.store, runID, logWriter, flushLogInterval)
+		stopFlush = flushLogs(ctx, e.store, runID, logWriter, flushLogInterval)
 	}
 
 	runCtx, cancel := context.WithTimeout(ctx, e.timeout)
@@ -149,7 +149,7 @@ func (e *executor) Run(ctx context.Context, req runner.RunRequest) runner.RunRes
 	record.ExitCode = result.ExitCode
 	record.Error = errorString(result.Err)
 	record.Log = logWriter.Bytes()
-	if err := e.store.FinishRun(record); err != nil {
+	if err := e.store.FinishRun(ctx, record); err != nil {
 		logger.Error().Err(err).Str("repo", req.Repo).Str("run", runID).Msg("record run")
 	}
 

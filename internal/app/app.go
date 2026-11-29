@@ -13,14 +13,17 @@ import (
 )
 
 func Main() int {
-	if err := Run(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := Run(ctx); err != nil {
 		logger.Error().Err(err).Msg("startup failed")
 		return 1
 	}
 	return 0
 }
 
-func Run() error {
+func Run(ctx context.Context) error {
 	logger = newLogger()
 
 	cfg, err := loadConfig()
@@ -28,7 +31,7 @@ func Run() error {
 		return err
 	}
 
-	store, err := OpenStore(cfg.DataDir)
+	store, err := OpenStore(ctx, cfg.DataDir)
 	if err != nil {
 		return err
 	}
@@ -38,7 +41,7 @@ func Run() error {
 		}
 	}()
 
-	if n, err := store.FailStaleRuns(); err != nil {
+	if n, err := store.FailStaleRuns(ctx); err != nil {
 		logger.Warn().Err(err).Msg("mark interrupted runs as failed")
 	} else if n > 0 {
 		logger.Warn().Int("runs", n).Msg("marked interrupted runs as failed")
@@ -48,8 +51,8 @@ func Run() error {
 
 	botUser := cfg.BotUser
 	if botUser == "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		botUser, err = forgejo.CurrentUser(ctx, cfg.RenovateToken)
+		resolveCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		botUser, err = forgejo.CurrentUser(resolveCtx, cfg.RenovateToken)
 		cancel()
 		if err != nil {
 			return fmt.Errorf("resolve BOT_USER with RENOVATE_TOKEN: %w", err)
@@ -68,15 +71,15 @@ func Run() error {
 	if preparer, ok := executor.(interface {
 		Prepare(context.Context, io.Writer) error
 	}); ok {
-		prepareCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		prepareCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		if err := preparer.Prepare(prepareCtx, os.Stderr); err != nil {
 			logger.Warn().Err(err).Msg("runner preparation failed, retrying on the first run")
 		}
 		cancel()
 	}
 
-	scheduler := NewScheduler(cfg, store, executor)
-	auth := NewAuth(cfg, forgejo, store)
+	scheduler := NewScheduler(ctx, cfg, store, executor)
+	auth := NewAuth(ctx, cfg, forgejo, store)
 	server := NewServer(cfg, store, forgejo, auth, scheduler, botUser)
 
 	if cfg.ScheduleInterval > 0 {
@@ -104,18 +107,16 @@ func Run() error {
 		close(serveErr)
 	}()
 
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(signals)
-
 	select {
 	case err := <-serveErr:
 		return err
-	case sig := <-signals:
-		logger.Info().Str("signal", sig.String()).Msg("shutting down")
+	case <-ctx.Done():
+		logger.Info().Msg("shutting down")
 	}
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	// Serving stops on request, so the shutdown budget starts from an
+	// uncancelled context.
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		logger.Warn().Err(err).Msg("http shutdown")

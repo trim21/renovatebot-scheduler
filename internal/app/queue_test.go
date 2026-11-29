@@ -7,7 +7,7 @@ import (
 )
 
 func TestStoreQueueDeduplicates(t *testing.T) {
-	store, err := OpenStore(t.TempDir())
+	store, err := OpenStore(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestStoreQueueDeduplicates(t *testing.T) {
 }
 
 func TestStoreClaimDue(t *testing.T) {
-	store, err := OpenStore(t.TempDir())
+	store, err := OpenStore(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestStoreClaimDue(t *testing.T) {
 }
 
 func TestStoreFinishQueueDeletesRow(t *testing.T) {
-	store, err := OpenStore(t.TempDir())
+	store, err := OpenStore(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestStoreFinishQueueDeletesRow(t *testing.T) {
 }
 
 func TestStoreReclaimsStaleClaims(t *testing.T) {
-	store, err := OpenStore(t.TempDir())
+	store, err := OpenStore(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestStoreReclaimsStaleClaims(t *testing.T) {
 }
 
 func TestStoreClearQueue(t *testing.T) {
-	store, err := OpenStore(t.TempDir())
+	store, err := OpenStore(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestStoreClearQueue(t *testing.T) {
 }
 
 func TestStoreDeletingRepoDropsQueue(t *testing.T) {
-	store, err := OpenStore(t.TempDir())
+	store, err := OpenStore(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestStoreDeletingRepoDropsQueue(t *testing.T) {
 	if err := store.ScheduleRun(ctx, "owner/repo", "push", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Delete("owner/repo"); err != nil {
+	if err := store.Delete(context.Background(), "owner/repo"); err != nil {
 		t.Fatal(err)
 	}
 	states, err := store.QueueStates(ctx)

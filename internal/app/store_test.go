@@ -10,7 +10,7 @@ import (
 
 func putRepo(t *testing.T, store *Store, fullName string) {
 	t.Helper()
-	if err := store.Put(&TrackedRepo{
+	if err := store.Put(context.Background(), &TrackedRepo{
 		FullName:      fullName,
 		DefaultBranch: "main",
 		HookID:        1,
@@ -23,7 +23,7 @@ func putRepo(t *testing.T, store *Store, fullName string) {
 
 func TestStoreRepositories(t *testing.T) {
 	dir := t.TempDir()
-	store, err := OpenStore(dir)
+	store, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,57 +36,57 @@ func TestStoreRepositories(t *testing.T) {
 		EnabledBy:     "alice",
 		EnabledAt:     time.Now(),
 	}
-	if err := store.Put(repo); err != nil {
+	if err := store.Put(context.Background(), repo); err != nil {
 		t.Fatal(err)
 	}
 
-	got, ok := store.Get("owner/repo")
+	got, ok := store.Get(context.Background(), "owner/repo")
 	if !ok || got.HookID != 42 || got.HookToken != "token-1" {
 		t.Fatalf("unexpected repo: %+v (found %v)", got, ok)
 	}
-	if byToken, ok := store.GetByToken("token-1"); !ok || byToken.FullName != "owner/repo" {
+	if byToken, ok := store.GetByToken(context.Background(), "token-1"); !ok || byToken.FullName != "owner/repo" {
 		t.Fatalf("unexpected lookup by token: %+v (found %v)", byToken, ok)
 	}
-	if _, ok := store.GetByToken("missing"); ok {
+	if _, ok := store.GetByToken(context.Background(), "missing"); ok {
 		t.Fatal("unknown token found")
 	}
 
 	repo.HookID = 43
 	repo.HookToken = "token-2"
-	if err := store.Put(repo); err != nil {
+	if err := store.Put(context.Background(), repo); err != nil {
 		t.Fatal(err)
 	}
-	if updated, _ := store.Get("owner/repo"); updated.HookID != 43 || updated.HookToken != "token-2" {
+	if updated, _ := store.Get(context.Background(), "owner/repo"); updated.HookID != 43 || updated.HookToken != "token-2" {
 		t.Fatalf("update was not persisted: %+v", updated)
 	}
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	reopened, err := OpenStore(dir)
+	reopened, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
 
-	list := reopened.List()
+	list := reopened.List(context.Background())
 	if len(list) != 1 || list[0].FullName != "owner/repo" {
 		t.Fatalf("repos were not persisted: %+v", list)
 	}
-	if err := reopened.Delete("owner/repo"); err != nil {
+	if err := reopened.Delete(context.Background(), "owner/repo"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := reopened.Get("owner/repo"); ok {
+	if _, ok := reopened.Get(context.Background(), "owner/repo"); ok {
 		t.Fatal("repo still present after delete")
 	}
-	if err := reopened.Delete("owner/repo"); err != nil {
+	if err := reopened.Delete(context.Background(), "owner/repo"); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestStoreRunsForRepo(t *testing.T) {
 	dir := t.TempDir()
-	store, err := OpenStore(dir)
+	store, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestStoreRunsForRepo(t *testing.T) {
 		}
 	}
 
-	got, err := store.RunsForRepo("owner/a", 10)
+	got, err := store.RunsForRepo(context.Background(), "owner/a", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestStoreRunsForRepo(t *testing.T) {
 		t.Fatalf("unexpected runs for owner/a: %+v", got)
 	}
 
-	none, err := store.RunsForRepo("owner/unknown", 10)
+	none, err := store.RunsForRepo(context.Background(), "owner/unknown", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestStoreRunsForRepo(t *testing.T) {
 
 func TestStoreRuns(t *testing.T) {
 	dir := t.TempDir()
-	store, err := OpenStore(dir)
+	store, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestStoreRuns(t *testing.T) {
 		}
 	}
 
-	recent, err := store.RecentRuns(2)
+	recent, err := store.RecentRuns(context.Background(), 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,29 +167,29 @@ func TestStoreRuns(t *testing.T) {
 		t.Fatal("RecentRuns should not load log bodies")
 	}
 
-	found, ok := store.FindRun("run-1")
+	found, ok := store.FindRun(context.Background(), "run-1")
 	if !ok || found.ExitCode != 1 || len(found.Log) == 0 {
 		t.Fatalf("unexpected run: %+v (found %v)", found, ok)
 	}
-	if _, ok := store.FindRun("nope"); ok {
+	if _, ok := store.FindRun(context.Background(), "nope"); ok {
 		t.Fatal("unknown run found")
 	}
 
-	text, err := store.ReadRunLog("run-1", 2)
+	text, err := store.ReadRunLog(context.Background(), "run-1", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if text != "line-1\nline-2" {
 		t.Fatalf("unexpected log tail: %q", text)
 	}
-	if _, err := store.ReadRunLog("nope", 10); err == nil {
+	if _, err := store.ReadRunLog(context.Background(), "nope", 10); err == nil {
 		t.Fatal("missing run log did not return an error")
 	}
 }
 
 func TestStoreReposWithLastRun(t *testing.T) {
 	dir := t.TempDir()
-	store, err := OpenStore(dir)
+	store, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestStoreReposWithLastRun(t *testing.T) {
 		}
 	}
 	// An unfinished run must not replace the last completed one.
-	if err := store.StartRun(RunRecord{
+	if err := store.StartRun(context.Background(), RunRecord{
 		ID:        "run-live",
 		Repo:      "owner/a",
 		StartedAt: base.Add(3 * time.Hour),
@@ -249,7 +249,7 @@ func TestStoreReposWithLastRun(t *testing.T) {
 
 func TestStoreDisableKeepsRunsAndDeleteCascades(t *testing.T) {
 	dir := t.TempDir()
-	store, err := OpenStore(dir)
+	store, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,16 +266,16 @@ func TestStoreDisableKeepsRunsAndDeleteCascades(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := store.Disable("owner/repo"); err != nil {
+	if err := store.Disable(context.Background(), "owner/repo"); err != nil {
 		t.Fatal(err)
 	}
-	if repos := store.List(); len(repos) != 0 {
+	if repos := store.List(context.Background()); len(repos) != 0 {
 		t.Fatalf("disabled repository is still listed: %+v", repos)
 	}
-	if _, ok := store.Get("owner/repo"); ok {
+	if _, ok := store.Get(context.Background(), "owner/repo"); ok {
 		t.Fatal("disabled repository is still returned by Get")
 	}
-	runs, err := store.RunsForRepo("owner/repo", 10)
+	runs, err := store.RunsForRepo(context.Background(), "owner/repo", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,14 +284,14 @@ func TestStoreDisableKeepsRunsAndDeleteCascades(t *testing.T) {
 	}
 
 	putRepo(t, store, "owner/repo")
-	if repos := store.List(); len(repos) != 1 {
+	if repos := store.List(context.Background()); len(repos) != 1 {
 		t.Fatalf("re-enabled repository is not listed: %+v", repos)
 	}
 
-	if err := store.Delete("owner/repo"); err != nil {
+	if err := store.Delete(context.Background(), "owner/repo"); err != nil {
 		t.Fatal(err)
 	}
-	runs, err = store.RunsForRepo("owner/repo", 10)
+	runs, err = store.RunsForRepo(context.Background(), "owner/repo", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,15 +301,15 @@ func TestStoreDisableKeepsRunsAndDeleteCascades(t *testing.T) {
 }
 
 func recordRun(store *Store, record RunRecord) error {
-	if err := store.StartRun(record); err != nil {
+	if err := store.StartRun(context.Background(), record); err != nil {
 		return err
 	}
-	return store.FinishRun(record)
+	return store.FinishRun(context.Background(), record)
 }
 
 func TestStoreRunningRun(t *testing.T) {
 	dir := t.TempDir()
-	store, err := OpenStore(dir)
+	store, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +317,7 @@ func TestStoreRunningRun(t *testing.T) {
 
 	start := time.Now().UTC().Truncate(time.Second)
 	putRepo(t, store, "owner/repo")
-	if err := store.StartRun(RunRecord{
+	if err := store.StartRun(context.Background(), RunRecord{
 		ID:        "run-live",
 		Repo:      "owner/repo",
 		Trigger:   "push",
@@ -327,7 +327,7 @@ func TestStoreRunningRun(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	record, ok := store.FindRun("run-live")
+	record, ok := store.FindRun(context.Background(), "run-live")
 	if !ok || !record.Running {
 		t.Fatalf("expected a running record, got %+v (found %v)", record, ok)
 	}
@@ -335,7 +335,7 @@ func TestStoreRunningRun(t *testing.T) {
 		t.Fatalf("running record has finished_at set: %v", record.FinishedAt)
 	}
 
-	runs, err := store.RecentRuns(10)
+	runs, err := store.RecentRuns(context.Background(), 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,10 +343,10 @@ func TestStoreRunningRun(t *testing.T) {
 		t.Fatalf("expected the running run in the list, got %+v", runs)
 	}
 
-	if err := store.UpdateRunLog("run-live", []byte("partial output\n")); err != nil {
+	if err := store.UpdateRunLog(context.Background(), "run-live", []byte("partial output\n")); err != nil {
 		t.Fatal(err)
 	}
-	text, err := store.ReadRunLog("run-live", 10)
+	text, err := store.ReadRunLog(context.Background(), "run-live", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,22 +354,22 @@ func TestStoreRunningRun(t *testing.T) {
 		t.Fatalf("unexpected in-progress log: %q", text)
 	}
 
-	n, err := store.FailStaleRuns()
+	n, err := store.FailStaleRuns(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if n != 1 {
 		t.Fatalf("expected 1 stale run, got %d", n)
 	}
-	record, _ = store.FindRun("run-live")
+	record, _ = store.FindRun(context.Background(), "run-live")
 	if record.Running || !strings.Contains(record.Error, "interrupted") {
 		t.Fatalf("stale run not marked interrupted: %+v", record)
 	}
 
-	if err := store.StartRun(RunRecord{ID: "run-done", Repo: "owner/repo", StartedAt: start}); err != nil {
+	if err := store.StartRun(context.Background(), RunRecord{ID: "run-done", Repo: "owner/repo", StartedAt: start}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.FinishRun(RunRecord{
+	if err := store.FinishRun(context.Background(), RunRecord{
 		ID:         "run-done",
 		FinishedAt: start.Add(time.Minute),
 		ExitCode:   0,
@@ -377,11 +377,11 @@ func TestStoreRunningRun(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	record, _ = store.FindRun("run-done")
+	record, _ = store.FindRun(context.Background(), "run-done")
 	if record.Running || record.ExitCode != 0 || record.Duration() != time.Minute {
 		t.Fatalf("unexpected finished record: %+v", record)
 	}
-	if text, err := store.ReadRunLog("run-done", 10); err != nil || text != "done" {
+	if text, err := store.ReadRunLog(context.Background(), "run-done", 10); err != nil || text != "done" {
 		t.Fatalf("unexpected finished log: %q (err %v)", text, err)
 	}
 }
@@ -390,7 +390,7 @@ func TestStoreRunningRun(t *testing.T) {
 // written in different zones must still sort by instant.
 func TestStoreRunOrderIgnoresTimeZone(t *testing.T) {
 	dir := t.TempDir()
-	store, err := OpenStore(dir)
+	store, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +420,7 @@ func TestStoreRunOrderIgnoresTimeZone(t *testing.T) {
 		}
 	}
 
-	records, err := store.RecentRuns(10)
+	records, err := store.RecentRuns(context.Background(), 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,7 +436,7 @@ func TestStoreRunOrderIgnoresTimeZone(t *testing.T) {
 
 func TestStoreSessionExpiryIgnoresTimeZone(t *testing.T) {
 	dir := t.TempDir()
-	store, err := OpenStore(dir)
+	store, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,12 +447,12 @@ func TestStoreSessionExpiryIgnoresTimeZone(t *testing.T) {
 		{ID: "expired", Login: "alice", CSRF: "a", Expires: now.Add(-time.Minute)},
 		{ID: "live", Login: "bob", CSRF: "b", Expires: now.Add(time.Hour)},
 	} {
-		if err := store.PutSession(record); err != nil {
+		if err := store.PutSession(context.Background(), record); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	records, err := store.LoadSessions()
+	records, err := store.LoadSessions(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 {{define "run"}}{{template "head" .}}
 <h2>Run {{.Run.ID}}</h2>
-<p><a href="/runs?repo={{.Run.Repo}}"><code>{{.Run.Repo}}</code></a> · trigger {{.Run.Trigger}} · attempt {{.Run.Attempt}} · {{if .Run.Running}}<span class="muted">running</span>{{else}}exit {{.Run.ExitCode}}{{end}} · {{fmtDuration .Run.Duration}}</p>
+<p><a href="{{repoURL .Run.Repo}}"><code>{{.Run.Repo}}</code></a> · trigger {{.Run.Trigger}} · attempt {{.Run.Attempt}} · {{if .Run.Running}}<span class="muted">running</span>{{else}}exit {{.Run.ExitCode}}{{end}} · {{fmtDuration .Run.Duration}}</p>
 {{if .Run.Error}}<p class="error">{{.Run.Error}}</p>{{end}}
 {{if .Run.Running}}<p class="muted">The run is still in progress; the log below updates in place.</p>{{end}}
 <pre id="log" data-run="{{.Run.ID}}" data-running="{{if .Run.Running}}1{{else}}0{{end}}">{{.Log}}</pre>

@@ -51,7 +51,7 @@ var errSessionExpired = errors.New("session expired, please sign in again")
 func (s *Session) accessToken(ctx context.Context, a *Auth) (string, error) {
 	token, err := s.tokens.AccessToken(ctx)
 	if errors.Is(err, errSessionExpired) {
-		a.sessions.Delete(s.ID)
+		a.sessions.Delete(ctx, s.ID)
 	}
 	return token, err
 }
@@ -89,7 +89,7 @@ func (s *tokenStore) AccessToken(ctx context.Context) (string, error) {
 		return s.token.AccessToken, nil
 	}
 	if s.token == nil || s.token.RefreshToken == "" {
-		s.reject()
+		s.reject(ctx)
 		return "", errSessionExpired
 	}
 
@@ -98,11 +98,11 @@ func (s *tokenStore) AccessToken(ctx context.Context) (string, error) {
 		// A rejected refresh token cannot be retried: Forgejo already moved the
 		// grant to the next counter.
 		s.token = nil
-		s.reject()
+		s.reject(ctx)
 		return "", fmt.Errorf("%w: %v", errSessionExpired, err)
 	}
 	s.token = token
-	if err := s.store.UpdateSessionToken(s.id, token); err != nil {
+	if err := s.store.UpdateSessionToken(ctx, s.id, token); err != nil {
 		logger.Error().Err(err).Str("session", s.id).Msg("persist refreshed token")
 	}
 	return token.AccessToken, nil
@@ -110,9 +110,9 @@ func (s *tokenStore) AccessToken(ctx context.Context) (string, error) {
 
 // reject retires a token store whose grant is gone, dropping its persisted
 // session so a restart does not resurrect a session that can never work.
-func (s *tokenStore) reject() {
+func (s *tokenStore) reject(ctx context.Context) {
 	s.rejected = true
-	if err := s.store.DeleteSessions(s.id); err != nil {
+	if err := s.store.DeleteSessions(ctx, s.id); err != nil {
 		logger.Error().Err(err).Str("session", s.id).Msg("delete rejected session")
 	}
 }
@@ -127,17 +127,17 @@ type SessionStore struct {
 	m  map[string]*Session
 }
 
-func newSessionStore(auth *Auth, store *Store) *SessionStore {
+func newSessionStore(ctx context.Context, auth *Auth, store *Store) *SessionStore {
 	s := &SessionStore{auth: auth, store: store, m: make(map[string]*Session)}
-	s.restore()
+	s.restore(ctx)
 	return s
 }
 
-func (s *SessionStore) restore() {
-	if err := s.store.DeleteExpiredSessions(); err != nil {
+func (s *SessionStore) restore(ctx context.Context) {
+	if err := s.store.DeleteExpiredSessions(ctx); err != nil {
 		logger.Error().Err(err).Msg("delete expired sessions")
 	}
-	records, err := s.store.LoadSessions()
+	records, err := s.store.LoadSessions(ctx)
 	if err != nil {
 		logger.Error().Err(err).Msg("load sessions")
 		return
@@ -160,7 +160,7 @@ func (s *SessionStore) restore() {
 	}
 }
 
-func (s *SessionStore) Create(login string, token *oauthToken) (*Session, error) {
+func (s *SessionStore) Create(ctx context.Context, login string, token *oauthToken) (*Session, error) {
 	id := randomToken(24)
 	sess := &Session{
 		ID:      id,
@@ -172,7 +172,7 @@ func (s *SessionStore) Create(login string, token *oauthToken) (*Session, error)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.gcLocked()
+	s.gcLocked(ctx)
 	// Forgejo keeps one OAuth grant per user and application and rotates its
 	// refresh token on every use. Two live sessions of the same user would
 	// invalidate each other's refresh token, so a new login replaces them.
@@ -183,10 +183,10 @@ func (s *SessionStore) Create(login string, token *oauthToken) (*Session, error)
 			delete(s.m, existingID)
 		}
 	}
-	if err := s.store.DeleteSessions(replaced...); err != nil {
+	if err := s.store.DeleteSessions(ctx, replaced...); err != nil {
 		logger.Error().Err(err).Str("login", login).Msg("delete replaced sessions")
 	}
-	if err := s.store.PutSession(SessionRecord{
+	if err := s.store.PutSession(ctx, SessionRecord{
 		ID:           sess.ID,
 		Login:        sess.Login,
 		CSRF:         sess.CSRF,
@@ -201,7 +201,7 @@ func (s *SessionStore) Create(login string, token *oauthToken) (*Session, error)
 	return sess, nil
 }
 
-func (s *SessionStore) Get(id string) *Session {
+func (s *SessionStore) Get(ctx context.Context, id string) *Session {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess, ok := s.m[id]
@@ -209,30 +209,30 @@ func (s *SessionStore) Get(id string) *Session {
 		return nil
 	}
 	if time.Now().After(sess.Expires) {
-		s.dropLocked(id)
+		s.dropLocked(ctx, id)
 		return nil
 	}
 	return sess
 }
 
-func (s *SessionStore) Delete(id string) {
+func (s *SessionStore) Delete(ctx context.Context, id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.dropLocked(id)
+	s.dropLocked(ctx, id)
 }
 
-func (s *SessionStore) dropLocked(id string) {
+func (s *SessionStore) dropLocked(ctx context.Context, id string) {
 	delete(s.m, id)
-	if err := s.store.DeleteSessions(id); err != nil {
+	if err := s.store.DeleteSessions(ctx, id); err != nil {
 		logger.Error().Err(err).Str("session", id).Msg("delete session")
 	}
 }
 
-func (s *SessionStore) gcLocked() {
+func (s *SessionStore) gcLocked(ctx context.Context) {
 	now := time.Now()
 	for id, sess := range s.m {
 		if now.After(sess.Expires) {
-			s.dropLocked(id)
+			s.dropLocked(ctx, id)
 		}
 	}
 }
@@ -244,13 +244,13 @@ type Auth struct {
 	http     *http.Client
 }
 
-func NewAuth(cfg *Config, forgejo *ForgejoClient, store *Store) *Auth {
+func NewAuth(ctx context.Context, cfg *Config, forgejo *ForgejoClient, store *Store) *Auth {
 	a := &Auth{
 		cfg:     cfg,
 		forgejo: forgejo,
 		http:    &http.Client{Timeout: 30 * time.Second},
 	}
-	a.sessions = newSessionStore(a, store)
+	a.sessions = newSessionStore(ctx, a, store)
 	return a
 }
 
@@ -330,7 +330,7 @@ func (a *Auth) session(r *http.Request) *Session {
 	if err != nil {
 		return nil
 	}
-	return a.sessions.Get(cookie.Value)
+	return a.sessions.Get(r.Context(), cookie.Value)
 }
 
 func (a *Auth) setSessionCookie(w http.ResponseWriter, sess *Session) {
@@ -405,7 +405,7 @@ func (a *Auth) handleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sess, err := a.sessions.Create(login, token)
+	sess, err := a.sessions.Create(r.Context(), login, token)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -433,7 +433,7 @@ func (a *Auth) handleLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if sess != nil {
-		a.sessions.Delete(sess.ID)
+		a.sessions.Delete(r.Context(), sess.ID)
 	}
 	a.clearSessionCookie(w)
 	http.Redirect(w, r, "/", http.StatusFound)
