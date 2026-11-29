@@ -76,7 +76,7 @@ func Run() error {
 	}
 
 	scheduler := NewScheduler(executor, cfg.Debounce, cfg.Concurrency, cfg.MaxRetries, cfg.RetryBackoff)
-	auth := NewAuth(cfg, forgejo)
+	auth := NewAuth(cfg, forgejo, store)
 	server := NewServer(cfg, store, forgejo, auth, scheduler, botUser)
 
 	scheduleCtx, cancelSchedule := context.WithCancel(context.Background())

@@ -40,13 +40,18 @@ func tokenServer(t *testing.T, status int, calls *atomic.Int32) *httptest.Server
 	}))
 }
 
-func newTestAuth(t *testing.T, serverURL string) *Auth {
+func newTestAuth(t *testing.T, serverURL string) (*Auth, *Store) {
 	t.Helper()
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
 	return NewAuth(&Config{
 		ForgejoURL:        serverURL,
 		OAuthClientID:     "client",
 		OAuthClientSecret: "secret",
-	}, nil)
+	}, nil, store), store
 }
 
 func TestTokenStoreRefreshesOnceForConcurrentCallers(t *testing.T) {
@@ -54,7 +59,8 @@ func TestTokenStoreRefreshesOnceForConcurrentCallers(t *testing.T) {
 	srv := tokenServer(t, http.StatusOK, &calls)
 	defer srv.Close()
 
-	store := newTokenStore(newTestAuth(t, srv.URL), &oauthToken{
+	auth, db := newTestAuth(t, srv.URL)
+	store := newTokenStore(auth, db, "session-1", &oauthToken{
 		AccessToken:  "stale",
 		RefreshToken: "old-refresh",
 		expiry:       time.Now().Add(-time.Minute),
@@ -91,7 +97,8 @@ func TestTokenStoreRejectsSessionAfterFailedRefresh(t *testing.T) {
 	srv := tokenServer(t, http.StatusBadRequest, &calls)
 	defer srv.Close()
 
-	store := newTokenStore(newTestAuth(t, srv.URL), &oauthToken{
+	auth, db := newTestAuth(t, srv.URL)
+	store := newTokenStore(auth, db, "session-1", &oauthToken{
 		AccessToken:  "stale",
 		RefreshToken: "old-refresh",
 		expiry:       time.Now().Add(-time.Minute),
@@ -119,7 +126,8 @@ func TestTokenStoreWithoutRefreshToken(t *testing.T) {
 	srv := tokenServer(t, http.StatusOK, &calls)
 	defer srv.Close()
 
-	store := newTokenStore(newTestAuth(t, srv.URL), &oauthToken{
+	auth, db := newTestAuth(t, srv.URL)
+	store := newTokenStore(auth, db, "session-1", &oauthToken{
 		AccessToken: "stale",
 		expiry:      time.Now().Add(-time.Minute),
 	})
@@ -129,5 +137,66 @@ func TestTokenStoreWithoutRefreshToken(t *testing.T) {
 	}
 	if got := calls.Load(); got != 0 {
 		t.Fatalf("no refresh should be attempted without a refresh token, got %d", got)
+	}
+}
+
+func TestSessionSurvivesRestart(t *testing.T) {
+	var calls atomic.Int32
+	srv := tokenServer(t, http.StatusOK, &calls)
+	defer srv.Close()
+
+	cfg := &Config{
+		ForgejoURL:        srv.URL,
+		OAuthClientID:     "client",
+		OAuthClientSecret: "secret",
+	}
+
+	dir := t.TempDir()
+	db, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := NewAuth(cfg, nil, db)
+	sess, err := auth.sessions.Create("alice", &oauthToken{
+		AccessToken:  "old-access",
+		RefreshToken: "old-refresh",
+		expiry:       time.Now().Add(-time.Minute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ttl := time.Until(sess.Expires); ttl <= 6*24*time.Hour || ttl > sessionTTL {
+		t.Fatalf("unexpected session lifetime %v", ttl)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reopened.Close() }()
+
+	restarted := NewAuth(cfg, nil, reopened)
+	restored := restarted.sessions.Get(sess.ID)
+	if restored == nil {
+		t.Fatal("session was not restored after restart")
+	}
+	if restored.Login != "alice" || restored.CSRF != sess.CSRF {
+		t.Fatalf("restored session does not match: %+v", restored)
+	}
+
+	token, err := restored.accessToken(context.Background(), restarted)
+	if err != nil || token != "fresh-access" {
+		t.Fatalf("restored session could not refresh its token: %q (err %v)", token, err)
+	}
+
+	records, err := reopened.LoadSessions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].RefreshToken != "fresh-refresh" {
+		t.Fatalf("rotated refresh token was not persisted: %+v", records)
 	}
 }

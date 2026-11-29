@@ -16,6 +16,8 @@ type Tx struct {
 	Repo *RepoClient
 	// Run is the client for interacting with the Run builders.
 	Run *RunClient
+	// Session is the client for interacting with the Session builders.
+	Session *SessionClient
 
 	// lazily loaded.
 	client     *Client
@@ -149,6 +151,7 @@ func (tx *Tx) Client() *Client {
 func (tx *Tx) init() {
 	tx.Repo = NewRepoClient(tx.config)
 	tx.Run = NewRunClient(tx.config)
+	tx.Session = NewSessionClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.

@@ -31,6 +31,9 @@ func (t *oauthToken) valid() bool {
 	return time.Now().Before(t.expiry.Add(-30 * time.Second))
 }
 
+// sessionTTL is how long a browser stays signed in.
+const sessionTTL = 7 * 24 * time.Hour
+
 type Session struct {
 	ID      string
 	Login   string
@@ -57,17 +60,20 @@ func (s *Session) accessToken(ctx context.Context, a *Auth) (string, error) {
 //
 // Refreshes are serialized because Forgejo rotates the refresh token on every
 // use: two concurrent refreshes would make the second one fail and permanently
-// break the session.
+// break the session. Successful refreshes are written back to the store so a
+// restart resumes with the rotated token.
 type tokenStore struct {
-	auth *Auth
+	auth  *Auth
+	store *Store
+	id    string
 
 	mu       sync.Mutex
 	token    *oauthToken
 	rejected bool
 }
 
-func newTokenStore(auth *Auth, token *oauthToken) *tokenStore {
-	return &tokenStore{auth: auth, token: token}
+func newTokenStore(auth *Auth, store *Store, id string, token *oauthToken) *tokenStore {
+	return &tokenStore{auth: auth, store: store, id: id, token: token}
 }
 
 // AccessToken returns a usable access token, refreshing it when it is about to
@@ -83,7 +89,7 @@ func (s *tokenStore) AccessToken(ctx context.Context) (string, error) {
 		return s.token.AccessToken, nil
 	}
 	if s.token == nil || s.token.RefreshToken == "" {
-		s.rejected = true
+		s.reject()
 		return "", errSessionExpired
 	}
 
@@ -91,44 +97,108 @@ func (s *tokenStore) AccessToken(ctx context.Context) (string, error) {
 	if err != nil {
 		// A rejected refresh token cannot be retried: Forgejo already moved the
 		// grant to the next counter.
-		s.rejected = true
 		s.token = nil
+		s.reject()
 		return "", fmt.Errorf("%w: %v", errSessionExpired, err)
 	}
 	s.token = token
+	if err := s.store.UpdateSessionToken(s.id, token); err != nil {
+		logger.Error().Err(err).Str("session", s.id).Msg("persist refreshed token")
+	}
 	return token.AccessToken, nil
 }
 
+// reject retires a token store whose grant is gone, dropping its persisted
+// session so a restart does not resurrect a session that can never work.
+func (s *tokenStore) reject() {
+	s.rejected = true
+	if err := s.store.DeleteSessions(s.id); err != nil {
+		logger.Error().Err(err).Str("session", s.id).Msg("delete rejected session")
+	}
+}
+
+// SessionStore holds the live sessions and mirrors them to the database, so a
+// restart keeps everyone signed in with the OAuth token from before.
 type SessionStore struct {
+	auth  *Auth
+	store *Store
+
 	mu sync.Mutex
 	m  map[string]*Session
 }
 
-func NewSessionStore() *SessionStore {
-	return &SessionStore{m: make(map[string]*Session)}
+func newSessionStore(auth *Auth, store *Store) *SessionStore {
+	s := &SessionStore{auth: auth, store: store, m: make(map[string]*Session)}
+	s.restore()
+	return s
 }
 
-func (s *SessionStore) Create(login string, tokens *tokenStore) *Session {
+func (s *SessionStore) restore() {
+	if err := s.store.DeleteExpiredSessions(); err != nil {
+		logger.Error().Err(err).Msg("delete expired sessions")
+	}
+	records, err := s.store.LoadSessions()
+	if err != nil {
+		logger.Error().Err(err).Msg("load sessions")
+		return
+	}
+	for _, record := range records {
+		s.m[record.ID] = &Session{
+			ID:      record.ID,
+			Login:   record.Login,
+			CSRF:    record.CSRF,
+			Expires: record.Expires,
+			tokens: newTokenStore(s.auth, s.store, record.ID, &oauthToken{
+				AccessToken:  record.AccessToken,
+				RefreshToken: record.RefreshToken,
+				expiry:       record.TokenExpiry,
+			}),
+		}
+	}
+	if len(s.m) > 0 {
+		logger.Info().Int("sessions", len(s.m)).Msg("restored sessions")
+	}
+}
+
+func (s *SessionStore) Create(login string, token *oauthToken) (*Session, error) {
+	id := randomToken(24)
 	sess := &Session{
-		ID:      randomToken(24),
+		ID:      id,
 		Login:   login,
 		CSRF:    randomToken(24),
-		Expires: time.Now().Add(24 * time.Hour),
-		tokens:  tokens,
+		Expires: time.Now().Add(sessionTTL),
+		tokens:  newTokenStore(s.auth, s.store, id, token),
 	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.gcLocked()
 	// Forgejo keeps one OAuth grant per user and application and rotates its
 	// refresh token on every use. Two live sessions of the same user would
 	// invalidate each other's refresh token, so a new login replaces them.
-	for id, existing := range s.m {
+	var replaced []string
+	for existingID, existing := range s.m {
 		if strings.EqualFold(existing.Login, login) {
-			delete(s.m, id)
+			replaced = append(replaced, existingID)
+			delete(s.m, existingID)
 		}
 	}
+	if err := s.store.DeleteSessions(replaced...); err != nil {
+		logger.Error().Err(err).Str("login", login).Msg("delete replaced sessions")
+	}
+	if err := s.store.PutSession(SessionRecord{
+		ID:           sess.ID,
+		Login:        sess.Login,
+		CSRF:         sess.CSRF,
+		Expires:      sess.Expires,
+		AccessToken:  token.AccessToken,
+		RefreshToken: token.RefreshToken,
+		TokenExpiry:  token.expiry,
+	}); err != nil {
+		return nil, err
+	}
 	s.m[sess.ID] = sess
-	return sess
+	return sess, nil
 }
 
 func (s *SessionStore) Get(id string) *Session {
@@ -139,7 +209,7 @@ func (s *SessionStore) Get(id string) *Session {
 		return nil
 	}
 	if time.Now().After(sess.Expires) {
-		delete(s.m, id)
+		s.dropLocked(id)
 		return nil
 	}
 	return sess
@@ -148,14 +218,21 @@ func (s *SessionStore) Get(id string) *Session {
 func (s *SessionStore) Delete(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.dropLocked(id)
+}
+
+func (s *SessionStore) dropLocked(id string) {
 	delete(s.m, id)
+	if err := s.store.DeleteSessions(id); err != nil {
+		logger.Error().Err(err).Str("session", id).Msg("delete session")
+	}
 }
 
 func (s *SessionStore) gcLocked() {
 	now := time.Now()
 	for id, sess := range s.m {
 		if now.After(sess.Expires) {
-			delete(s.m, id)
+			s.dropLocked(id)
 		}
 	}
 }
@@ -167,13 +244,14 @@ type Auth struct {
 	http     *http.Client
 }
 
-func NewAuth(cfg *Config, forgejo *ForgejoClient) *Auth {
-	return &Auth{
-		cfg:      cfg,
-		forgejo:  forgejo,
-		sessions: NewSessionStore(),
-		http:     &http.Client{Timeout: 30 * time.Second},
+func NewAuth(cfg *Config, forgejo *ForgejoClient, store *Store) *Auth {
+	a := &Auth{
+		cfg:     cfg,
+		forgejo: forgejo,
+		http:    &http.Client{Timeout: 30 * time.Second},
 	}
+	a.sessions = newSessionStore(a, store)
+	return a
 }
 
 func (a *Auth) authorizeURL(state string) string {
@@ -327,7 +405,11 @@ func (a *Auth) handleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sess := a.sessions.Create(login, newTokenStore(a, token))
+	sess, err := a.sessions.Create(login, token)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	a.setSessionCookie(w, sess)
 	http.Redirect(w, r, "/", http.StatusFound)
 }
