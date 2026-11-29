@@ -1,41 +1,27 @@
 package app
 
 import (
+	"context"
+	"sort"
 	"testing"
 	"time"
 )
 
-type recordingEnqueuer struct {
-	repos []string
-}
-
-func (e *recordingEnqueuer) Enqueue(repo, _ string, _ bool) bool {
-	e.repos = append(e.repos, repo)
-	return true
-}
-
-func TestEnqueueStaleRepos(t *testing.T) {
-	store, err := OpenStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+func TestQueueStaleRepos(t *testing.T) {
+	runner := &fakeRunner{}
+	scheduler, store := newTestScheduler(t, runner, Config{
+		Debounce:         time.Millisecond,
+		Concurrency:      1,
+		RetryBackoff:     time.Millisecond,
+		ScheduleInterval: 24 * time.Hour,
+	})
 
 	for _, name := range []string{"owner/never", "owner/fresh", "owner/stale"} {
-		if err := store.Put(&TrackedRepo{
-			FullName:      name,
-			DefaultBranch: "main",
-			HookID:        1,
-			HookToken:     "token-" + name,
-			EnabledBy:     "tester",
-			EnabledAt:     time.Now(),
-		}); err != nil {
-			t.Fatal(err)
-		}
+		putRepo(t, store, name)
 	}
 
 	now := time.Now().UTC().Truncate(time.Second)
-	recordRunAt := func(repo string, started time.Time) {
+	record := func(repo string, started time.Time) {
 		t.Helper()
 		if err := recordRun(store, RunRecord{
 			ID:         "run-" + repo,
@@ -47,19 +33,51 @@ func TestEnqueueStaleRepos(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	recordRunAt("owner/fresh", now.Add(-time.Hour))
-	recordRunAt("owner/stale", now.Add(-25*time.Hour))
+	record("owner/fresh", now.Add(-time.Hour))
+	record("owner/stale", now.Add(-25*time.Hour))
 
-	enq := &recordingEnqueuer{}
-	enqueueStaleRepos(store, enq, 24*time.Hour, now)
+	scheduler.queueStaleRepos()
 
-	want := map[string]bool{"owner/never": true, "owner/stale": true}
-	if len(enq.repos) != len(want) {
-		t.Fatalf("unexpected queued repositories: %v", enq.repos)
+	if !waitFor(t, 3*time.Second, func() bool { return runner.count() == 2 }) {
+		t.Fatalf("got %d runs, want 2", runner.count())
 	}
-	for _, repo := range enq.repos {
-		if !want[repo] {
-			t.Fatalf("repository %q should not be queued: %v", repo, enq.repos)
-		}
+	got := runner.repos()
+	sort.Strings(got)
+	if want := []string{"owner/never", "owner/stale"}; got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("unexpected repositories queued: %v", got)
+	}
+
+	// Every repository now has a recent run, so a second scan queues nothing.
+	scheduler.queueStaleRepos()
+	time.Sleep(200 * time.Millisecond)
+	if got := runner.count(); got != 2 {
+		t.Fatalf("second scan queued more runs: %d", got)
+	}
+}
+
+func TestQueueStaleReposSkipsPending(t *testing.T) {
+	runner := &fakeRunner{gate: make(chan struct{})}
+	scheduler, store := newTestScheduler(t, runner, Config{
+		Debounce:         time.Millisecond,
+		Concurrency:      1,
+		RetryBackoff:     time.Millisecond,
+		ScheduleInterval: time.Hour,
+	})
+	putRepo(t, store, "owner/repo")
+
+	scheduler.queueStaleRepos()
+	if !waitFor(t, 2*time.Second, func() bool { return runner.count() == 1 }) {
+		t.Fatal("the repository was not queued")
+	}
+
+	// The run is blocked, so the repository must not be queued again.
+	scheduler.queueStaleRepos()
+	states, err := store.QueueStates(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, ok := states["owner/repo"]
+	if !ok || !state.Running || state.Rerun {
+		t.Fatalf("a pending run was queued again while one is running: %+v", state)
 	}
 }

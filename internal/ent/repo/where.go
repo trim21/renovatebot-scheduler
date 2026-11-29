@@ -462,6 +462,29 @@ func HasRunsWith(preds ...predicate.Run) predicate.Repo {
 	})
 }
 
+// HasQueue applies the HasEdge predicate on the "queue" edge.
+func HasQueue() predicate.Repo {
+	return predicate.Repo(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, QueueTable, QueueColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasQueueWith applies the HasEdge predicate on the "queue" edge with a given conditions (other predicates).
+func HasQueueWith(preds ...predicate.Queue) predicate.Repo {
+	return predicate.Repo(func(s *sql.Selector) {
+		step := newQueueStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // And groups predicates with the AND operator between them.
 func And(predicates ...predicate.Repo) predicate.Repo {
 	return predicate.Repo(sql.AndPredicates(predicates...))

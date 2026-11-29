@@ -75,27 +75,14 @@ func Run() error {
 		cancel()
 	}
 
-	scheduler := NewScheduler(executor, cfg.Debounce, cfg.Concurrency, cfg.MaxRetries, cfg.RetryBackoff)
+	scheduler := NewScheduler(cfg, store, executor)
 	auth := NewAuth(cfg, forgejo, store)
 	server := NewServer(cfg, store, forgejo, auth, scheduler, botUser)
 
-	scheduleCtx, cancelSchedule := context.WithCancel(context.Background())
-	defer cancelSchedule()
 	if cfg.ScheduleInterval > 0 {
-		go runScheduleLoop(scheduleCtx, store, scheduler, cfg.ScheduleInterval, scheduleCheckInterval)
 		logger.Info().
 			Dur("interval", cfg.ScheduleInterval).
 			Msg("periodic runs enabled")
-	}
-
-	if cfg.StartupRun {
-		repos := store.List()
-		for _, repo := range repos {
-			scheduler.Enqueue(repo.FullName, "startup", true)
-		}
-		if len(repos) > 0 {
-			logger.Info().Int("repositories", len(repos)).Msg("queued startup runs")
-		}
 	}
 
 	httpServer := &http.Server{
@@ -133,7 +120,6 @@ func Run() error {
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		logger.Warn().Err(err).Msg("http shutdown")
 	}
-	cancelSchedule()
 	scheduler.Stop(cfg.ShutdownTimeout)
 	return nil
 }

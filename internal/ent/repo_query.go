@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/queue"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 )
@@ -25,6 +26,7 @@ type RepoQuery struct {
 	inters     []Interceptor
 	predicates []predicate.Repo
 	withRuns   *RunQuery
+	withQueue  *QueueQuery
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -76,6 +78,28 @@ func (_q *RepoQuery) QueryRuns() *RunQuery {
 			sqlgraph.From(repo.Table, repo.FieldID, selector),
 			sqlgraph.To(run.Table, run.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, repo.RunsTable, repo.RunsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryQueue chains the current query on the "queue" edge.
+func (_q *RepoQuery) QueryQueue() *QueueQuery {
+	query := (&QueueClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(repo.Table, repo.FieldID, selector),
+			sqlgraph.To(queue.Table, queue.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, repo.QueueTable, repo.QueueColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -276,6 +300,7 @@ func (_q *RepoQuery) Clone() *RepoQuery {
 		inters:     append([]Interceptor{}, _q.inters...),
 		predicates: append([]predicate.Repo{}, _q.predicates...),
 		withRuns:   _q.withRuns.Clone(),
+		withQueue:  _q.withQueue.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -290,6 +315,17 @@ func (_q *RepoQuery) WithRuns(opts ...func(*RunQuery)) *RepoQuery {
 		opt(query)
 	}
 	_q.withRuns = query
+	return _q
+}
+
+// WithQueue tells the query-builder to eager-load the nodes that are connected to
+// the "queue" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *RepoQuery) WithQueue(opts ...func(*QueueQuery)) *RepoQuery {
+	query := (&QueueClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withQueue = query
 	return _q
 }
 
@@ -371,8 +407,9 @@ func (_q *RepoQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Repo, e
 	var (
 		nodes       = []*Repo{}
 		_spec       = _q.querySpec()
-		loadedTypes = [1]bool{
+		loadedTypes = [2]bool{
 			_q.withRuns != nil,
+			_q.withQueue != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -400,6 +437,12 @@ func (_q *RepoQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Repo, e
 			return nil, err
 		}
 	}
+	if query := _q.withQueue; query != nil {
+		if err := _q.loadQueue(ctx, query, nodes, nil,
+			func(n *Repo, e *Queue) { n.Edges.Queue = e }); err != nil {
+			return nil, err
+		}
+	}
 	return nodes, nil
 }
 
@@ -418,6 +461,33 @@ func (_q *RepoQuery) loadRuns(ctx context.Context, query *RunQuery, nodes []*Rep
 	}
 	query.Where(predicate.Run(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(repo.RunsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.RepoID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "repo_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *RepoQuery) loadQueue(ctx context.Context, query *QueueQuery, nodes []*Repo, init func(*Repo), assign func(*Repo, *Queue)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[int]*Repo)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(queue.FieldRepoID)
+	}
+	query.Where(predicate.Queue(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(repo.QueueColumn), fks...))
 	}))
 	neighbors, err := query.All(ctx)
 	if err != nil {

@@ -3,6 +3,7 @@
 package ent
 
 import (
+	"github.com/trim21/renovatebot-scheduler/internal/ent/queue"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/schema"
@@ -12,6 +13,16 @@ import (
 // (default values, validators, hooks and policies) and stitches it
 // to their package variables.
 func init() {
+	queueFields := schema.Queue{}.Fields()
+	_ = queueFields
+	// queueDescClaimedBy is the schema descriptor for claimed_by field.
+	queueDescClaimedBy := queueFields[3].Descriptor()
+	// queue.DefaultClaimedBy holds the default value on creation for the claimed_by field.
+	queue.DefaultClaimedBy = queueDescClaimedBy.Default.(string)
+	// queueDescRerun is the schema descriptor for rerun field.
+	queueDescRerun := queueFields[5].Descriptor()
+	// queue.DefaultRerun holds the default value on creation for the rerun field.
+	queue.DefaultRerun = queueDescRerun.Default.(bool)
 	repoFields := schema.Repo{}.Fields()
 	_ = repoFields
 	// repoDescEnabled is the schema descriptor for enabled field.

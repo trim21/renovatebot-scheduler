@@ -8,6 +8,37 @@ import (
 )
 
 var (
+	// QueuesColumns holds the columns for the "queues" table.
+	QueuesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "trigger", Type: field.TypeString},
+		{Name: "due_at", Type: field.TypeTime},
+		{Name: "claimed_by", Type: field.TypeString, Default: ""},
+		{Name: "claimed_at", Type: field.TypeTime},
+		{Name: "rerun", Type: field.TypeBool, Default: false},
+		{Name: "repo_id", Type: field.TypeInt, Unique: true},
+	}
+	// QueuesTable holds the schema information for the "queues" table.
+	QueuesTable = &schema.Table{
+		Name:       "queues",
+		Columns:    QueuesColumns,
+		PrimaryKey: []*schema.Column{QueuesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "queues_repos_queue",
+				Columns:    []*schema.Column{QueuesColumns[6]},
+				RefColumns: []*schema.Column{ReposColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "queue_due_at",
+				Unique:  false,
+				Columns: []*schema.Column{QueuesColumns[2]},
+			},
+		},
+	}
 	// ReposColumns holds the columns for the "repos" table.
 	ReposColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -81,6 +112,7 @@ var (
 	}
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
+		QueuesTable,
 		ReposTable,
 		RunsTable,
 		SessionsTable,
@@ -88,5 +120,6 @@ var (
 )
 
 func init() {
+	QueuesTable.ForeignKeys[0].RefTable = ReposTable
 	RunsTable.ForeignKeys[0].RefTable = ReposTable
 }

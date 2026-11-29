@@ -28,6 +28,8 @@ const (
 	FieldEnabled = "enabled"
 	// EdgeRuns holds the string denoting the runs edge name in mutations.
 	EdgeRuns = "runs"
+	// EdgeQueue holds the string denoting the queue edge name in mutations.
+	EdgeQueue = "queue"
 	// Table holds the table name of the repo in the database.
 	Table = "repos"
 	// RunsTable is the table that holds the runs relation/edge.
@@ -37,6 +39,13 @@ const (
 	RunsInverseTable = "runs"
 	// RunsColumn is the table column denoting the runs relation/edge.
 	RunsColumn = "repo_id"
+	// QueueTable is the table that holds the queue relation/edge.
+	QueueTable = "queues"
+	// QueueInverseTable is the table name for the Queue entity.
+	// It exists in this package in order to avoid circular dependency with the "queue" package.
+	QueueInverseTable = "queues"
+	// QueueColumn is the table column denoting the queue relation/edge.
+	QueueColumn = "repo_id"
 )
 
 // Columns holds all SQL columns for repo fields.
@@ -122,10 +131,24 @@ func ByRuns(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newRunsStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByQueueField orders the results by queue field.
+func ByQueueField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newQueueStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newRunsStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(RunsInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, RunsTable, RunsColumn),
+	)
+}
+func newQueueStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(QueueInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, false, QueueTable, QueueColumn),
 	)
 }

@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/queue"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/session"
@@ -75,6 +76,7 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
+			queue.Table:   queue.ValidColumn,
 			repo.Table:    repo.ValidColumn,
 			run.Table:     run.ValidColumn,
 			session.Table: session.ValidColumn,

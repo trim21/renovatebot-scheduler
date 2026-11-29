@@ -2,80 +2,261 @@ package app
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
 	"github.com/trim21/renovatebot-scheduler/internal/runner"
 )
 
-// Scheduler coalesces webhook events per repository.
-//
-// Each repository has a single worker. Events first collect for the debounce
-// window, so a burst of pushes results in one run. Events that arrive while a
-// run is in progress queue another run instead of being dropped, which is what
-// keeps the scheduler from losing updates while still avoiding a run per event.
-type Scheduler struct {
-	executor Executor
-	debounce time.Duration
-	retries  int
-	backoff  time.Duration
+const (
+	// claimHeartbeat is how often a running instance renews its claim.
+	claimHeartbeat = 30 * time.Second
+	// claimTTL is how long a claim survives without a heartbeat. A crashed
+	// instance stops renewing it, and the run returns to the queue.
+	claimTTL = 3 * time.Minute
+	// reclaimInterval is how often expired claims are collected.
+	reclaimInterval = time.Minute
+	// scheduleScanInterval is how often repositories without a recent run are
+	// looked for. The interval only needs to be precise for a 24h cadence.
+	scheduleScanInterval = 10 * time.Minute
+)
 
-	sem       chan struct{}
+// Scheduler runs the pending runs of the queue table.
+//
+// Pending work is written to the database before a run starts, so it survives a
+// restart and is not lost when the process stops with runs still queued. Every
+// row is claimed with an atomic update before it executes, which is what would
+// let several scheduler instances share one queue: an instance keeps a claim
+// alive with heartbeats, and a claim whose owner stopped heartbeating is
+// returned to the queue.
+type Scheduler struct {
+	store    *Store
+	executor Executor
+	instance string
+
+	debounce         time.Duration
+	scheduleInterval time.Duration
+	retries          int
+	backoff          time.Duration
+
+	nudge chan struct{}
+	sem   chan struct{}
+
 	runCtx    context.Context
 	runCancel context.CancelFunc
 	stopCh    chan struct{}
 	stopOnce  sync.Once
-
-	mu      sync.Mutex
-	workers map[string]*repoWorker
-	wg      sync.WaitGroup
+	wg        sync.WaitGroup
 }
 
-func NewScheduler(executor Executor, debounce time.Duration, concurrency, retries int, backoff time.Duration) *Scheduler {
+func NewScheduler(cfg *Config, store *Store, executor Executor) *Scheduler {
 	runCtx, runCancel := context.WithCancel(context.Background())
-	return &Scheduler{
-		executor:  executor,
-		debounce:  debounce,
-		retries:   retries,
-		backoff:   backoff,
-		sem:       make(chan struct{}, concurrency),
-		runCtx:    runCtx,
-		runCancel: runCancel,
-		stopCh:    make(chan struct{}),
-		workers:   make(map[string]*repoWorker),
+	s := &Scheduler{
+		store:            store,
+		executor:         executor,
+		instance:         randomToken(8),
+		debounce:         cfg.Debounce,
+		scheduleInterval: cfg.ScheduleInterval,
+		retries:          cfg.MaxRetries,
+		backoff:          cfg.RetryBackoff,
+		nudge:            make(chan struct{}, 1),
+		sem:              make(chan struct{}, cfg.Concurrency),
+		runCtx:           runCtx,
+		runCancel:        runCancel,
+		stopCh:           make(chan struct{}),
 	}
+	s.wg.Add(1)
+	go s.loop()
+	return s
 }
 
-// Enqueue schedules a run for repo. It returns false once the scheduler is
-// stopping. urgent skips the debounce window.
-func (s *Scheduler) Enqueue(repo, trigger string, urgent bool) bool {
+// Enqueue records that repo needs a run. urgent skips the debounce window.
+func (s *Scheduler) Enqueue(ctx context.Context, repo, trigger string, urgent bool) error {
 	select {
 	case <-s.stopCh:
-		return false
+		return errors.New("scheduler is stopping")
 	default:
 	}
 
-	s.mu.Lock()
-	worker, ok := s.workers[repo]
-	if !ok {
-		worker = &repoWorker{
-			sched: s,
-			repo:  repo,
-			wake:  make(chan struct{}, 1),
-			state: WorkerStateIdle,
-		}
-		s.workers[repo] = worker
-		s.wg.Add(1)
-		go worker.loop()
+	dueAt := time.Now()
+	if !urgent {
+		dueAt = dueAt.Add(s.debounce)
 	}
-	s.mu.Unlock()
-
-	worker.enqueue(trigger, urgent)
-	return true
+	if err := s.store.ScheduleRun(ctx, repo, trigger, dueAt); err != nil {
+		return err
+	}
+	s.wake()
+	return nil
 }
 
-// Stop stops accepting events and waits for in-flight runs. Queued runs that
-// never started are dropped; STARTUP_RUN compensates for them on the next boot.
+func (s *Scheduler) wake() {
+	select {
+	case s.nudge <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Scheduler) loop() {
+	defer s.wg.Done()
+
+	reclaim := time.NewTicker(reclaimInterval)
+	defer reclaim.Stop()
+	schedule := time.NewTicker(scheduleScanInterval)
+	defer schedule.Stop()
+
+	if s.scheduleInterval > 0 {
+		s.queueStaleRepos()
+	}
+
+	for {
+		s.dispatch()
+
+		timer := time.NewTimer(s.nextWait())
+		select {
+		case <-s.stopCh:
+			timer.Stop()
+			return
+		case <-s.nudge:
+			timer.Stop()
+		case <-timer.C:
+		case <-reclaim.C:
+			timer.Stop()
+			s.reclaimClaims()
+		case <-schedule.C:
+			timer.Stop()
+			if s.scheduleInterval > 0 {
+				s.queueStaleRepos()
+			}
+		}
+	}
+}
+
+// nextWait is how long the loop may sleep: until the earliest pending row is
+// due, at most one scan interval.
+func (s *Scheduler) nextWait() time.Duration {
+	const minWait = 100 * time.Millisecond
+	wait := reclaimInterval
+	due, ok, err := s.store.NextDue(s.runCtx)
+	if err != nil {
+		logger.Error().Err(err).Msg("read next pending run")
+		return wait
+	}
+	if !ok {
+		return wait
+	}
+	if d := time.Until(due); d < wait {
+		wait = d
+	}
+	if wait < minWait {
+		return minWait
+	}
+	return wait
+}
+
+// dispatch starts as many due runs as the concurrency limit allows.
+func (s *Scheduler) dispatch() {
+	for {
+		select {
+		case s.sem <- struct{}{}:
+		default:
+			return
+		}
+
+		entries, err := s.store.ClaimDue(s.runCtx, s.instance, 1)
+		if err != nil {
+			logger.Error().Err(err).Msg("claim pending run")
+			<-s.sem
+			return
+		}
+		if len(entries) == 0 {
+			<-s.sem
+			return
+		}
+
+		entry := entries[0]
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			defer func() { <-s.sem }()
+			s.execute(entry)
+		}()
+	}
+}
+
+func (s *Scheduler) execute(entry QueueEntry) {
+	stopHeartbeat := s.heartbeat(entry.ID)
+	defer stopHeartbeat()
+
+	for attempt := 1; attempt <= s.retries+1; attempt++ {
+		result := s.executor.Run(s.runCtx, runner.RunRequest{
+			Repo:    entry.Repo,
+			Trigger: entry.Trigger,
+			Attempt: attempt,
+		})
+		if result.Err == nil && result.ExitCode == 0 {
+			break
+		}
+		if attempt > s.retries {
+			break
+		}
+		if !sleepContext(s.runCtx, time.Duration(attempt)*s.backoff) {
+			break
+		}
+	}
+
+	ctx := context.Background()
+	if s.runCtx.Err() != nil {
+		// Shutting down: keep the row pending so it runs on the next start.
+		if err := s.store.ReleaseQueue(ctx, entry.ID, s.instance); err != nil {
+			logger.Error().Err(err).Str("repo", entry.Repo).Msg("release pending run")
+		}
+		return
+	}
+	if err := s.store.FinishQueue(ctx, entry.ID, s.instance); err != nil {
+		logger.Error().Err(err).Str("repo", entry.Repo).Msg("finish pending run")
+		return
+	}
+	s.wake()
+}
+
+// heartbeat renews the claim while the run executes, so a live instance keeps
+// the row and a crashed one eventually loses it.
+func (s *Scheduler) heartbeat(id int) func() {
+	done := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(claimHeartbeat)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-s.runCtx.Done():
+				return
+			case <-ticker.C:
+				if err := s.store.Heartbeat(s.runCtx, id, s.instance); err != nil {
+					logger.Warn().Err(err).Msg("renew run claim")
+				}
+			}
+		}
+	}()
+	return func() { close(done) }
+}
+
+func (s *Scheduler) reclaimClaims() {
+	n, err := s.store.ReclaimStaleClaims(s.runCtx, time.Now().Add(-claimTTL))
+	if err != nil {
+		logger.Error().Err(err).Msg("reclaim stale claims")
+		return
+	}
+	if n > 0 {
+		logger.Warn().Int("runs", n).Msg("reclaimed runs of a stopped scheduler")
+		s.wake()
+	}
+}
+
+// Stop stops accepting events and waits for in-flight runs. Pending runs stay
+// in the database and are picked up again on the next start.
 func (s *Scheduler) Stop(timeout time.Duration) {
 	s.stopOnce.Do(func() { close(s.stopCh) })
 
@@ -92,189 +273,12 @@ func (s *Scheduler) Stop(timeout time.Duration) {
 		<-done
 	}
 	s.runCancel()
-}
 
-// WorkerState is the lifecycle state of one repository's worker.
-type WorkerState string
-
-const (
-	WorkerStateIdle    WorkerState = "idle"
-	WorkerStateQueued  WorkerState = "queued"
-	WorkerStateRunning WorkerState = "running"
-)
-
-type RepoStatus struct {
-	Repo    string
-	State   WorkerState
-	Queued  int
-	Trigger string
-}
-
-func (s *Scheduler) Status(repo string) RepoStatus {
-	s.mu.Lock()
-	worker, ok := s.workers[repo]
-	s.mu.Unlock()
-	if !ok {
-		return RepoStatus{Repo: repo, State: WorkerStateIdle}
-	}
-	return worker.status()
-}
-
-func (s *Scheduler) Statuses() map[string]RepoStatus {
-	s.mu.Lock()
-	workers := make([]*repoWorker, 0, len(s.workers))
-	for _, worker := range s.workers {
-		workers = append(workers, worker)
-	}
-	s.mu.Unlock()
-
-	out := make(map[string]RepoStatus, len(workers))
-	for _, worker := range workers {
-		out[worker.repo] = worker.status()
-	}
-	return out
-}
-
-type repoWorker struct {
-	sched *Scheduler
-	repo  string
-	wake  chan struct{}
-
-	mu      sync.Mutex
-	state   WorkerState
-	trigger string
-	queued  int
-	urgent  bool
-}
-
-func (w *repoWorker) enqueue(trigger string, urgent bool) {
-	w.mu.Lock()
-	if trigger != "" {
-		w.trigger = trigger
-	}
-	w.queued++
-	if urgent {
-		w.urgent = true
-	}
-	if w.state == WorkerStateIdle {
-		w.state = WorkerStateQueued
-	}
-	w.mu.Unlock()
-
-	select {
-	case w.wake <- struct{}{}:
-	default:
-	}
-}
-
-func (w *repoWorker) status() RepoStatus {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return RepoStatus{
-		Repo:    w.repo,
-		State:   w.state,
-		Queued:  w.queued,
-		Trigger: w.trigger,
-	}
-}
-
-func (w *repoWorker) takeUrgent() bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	urgent := w.urgent
-	w.urgent = false
-	return urgent
-}
-
-func (w *repoWorker) takeTrigger() string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.trigger
-}
-
-func (w *repoWorker) setRunning() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.state = WorkerStateRunning
-	w.queued = 0
-	w.urgent = false
-}
-
-func (w *repoWorker) setStopped() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.queued > 0 {
-		w.state = WorkerStateQueued
-	} else {
-		w.state = WorkerStateIdle
-	}
-}
-
-func (w *repoWorker) loop() {
-	defer w.sched.wg.Done()
-
-	for {
-		select {
-		case <-w.sched.stopCh:
-			return
-		case <-w.wake:
-		}
-
-		delay := w.sched.debounce
-		if w.takeUrgent() {
-			delay = 0
-		}
-		timer := time.NewTimer(delay)
-
-	debounce:
-		for {
-			select {
-			case <-w.sched.stopCh:
-				timer.Stop()
-				return
-			case <-w.wake:
-				if w.takeUrgent() {
-					break debounce
-				}
-				timer.Reset(w.sched.debounce)
-			case <-timer.C:
-				break debounce
-			}
-		}
-		timer.Stop()
-
-		w.execute()
-	}
-}
-
-func (w *repoWorker) execute() {
-	w.setRunning()
-	defer w.setStopped()
-
-	trigger := w.takeTrigger()
-	for attempt := 1; attempt <= w.sched.retries+1; attempt++ {
-		select {
-		case w.sched.sem <- struct{}{}:
-		case <-w.sched.stopCh:
-			return
-		}
-
-		result := w.sched.executor.Run(w.sched.runCtx, runner.RunRequest{
-			Repo:    w.repo,
-			Trigger: trigger,
-			Attempt: attempt,
-		})
-		<-w.sched.sem
-
-		if result.Err == nil && result.ExitCode == 0 {
-			return
-		}
-		if attempt > w.sched.retries {
-			return
-		}
-		if !sleepContext(w.sched.runCtx, time.Duration(attempt)*w.sched.backoff) {
-			return
-		}
+	n, err := s.store.ReleaseClaims(context.Background(), s.instance)
+	if err != nil {
+		logger.Error().Err(err).Msg("release claims")
+	} else if n > 0 {
+		logger.Info().Int("runs", n).Msg("returned pending runs to the queue")
 	}
 }
 

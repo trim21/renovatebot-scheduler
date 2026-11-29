@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/queue"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
@@ -149,6 +150,25 @@ func (_u *RepoUpdate) AddRuns(v ...*Run) *RepoUpdate {
 	return _u.AddRunIDs(ids...)
 }
 
+// SetQueueID sets the "queue" edge to the Queue entity by ID.
+func (_u *RepoUpdate) SetQueueID(id int) *RepoUpdate {
+	_u.mutation.SetQueueID(id)
+	return _u
+}
+
+// SetNillableQueueID sets the "queue" edge to the Queue entity by ID if the given value is not nil.
+func (_u *RepoUpdate) SetNillableQueueID(id *int) *RepoUpdate {
+	if id != nil {
+		_u = _u.SetQueueID(*id)
+	}
+	return _u
+}
+
+// SetQueue sets the "queue" edge to the Queue entity.
+func (_u *RepoUpdate) SetQueue(v *Queue) *RepoUpdate {
+	return _u.SetQueueID(v.ID)
+}
+
 // Mutation returns the RepoMutation object of the builder.
 func (_u *RepoUpdate) Mutation() *RepoMutation {
 	return _u.mutation
@@ -173,6 +193,12 @@ func (_u *RepoUpdate) RemoveRuns(v ...*Run) *RepoUpdate {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveRunIDs(ids...)
+}
+
+// ClearQueue clears the "queue" edge to the Queue entity.
+func (_u *RepoUpdate) ClearQueue() *RepoUpdate {
+	_u.mutation.ClearQueue()
+	return _u
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -273,6 +299,35 @@ func (_u *RepoUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(run.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.QueueCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   repo.QueueTable,
+			Columns: []string{repo.QueueColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(queue.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.QueueIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   repo.QueueTable,
+			Columns: []string{repo.QueueColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(queue.FieldID, field.TypeInt),
 			},
 		}
 		for _, k := range nodes {
@@ -420,6 +475,25 @@ func (_u *RepoUpdateOne) AddRuns(v ...*Run) *RepoUpdateOne {
 	return _u.AddRunIDs(ids...)
 }
 
+// SetQueueID sets the "queue" edge to the Queue entity by ID.
+func (_u *RepoUpdateOne) SetQueueID(id int) *RepoUpdateOne {
+	_u.mutation.SetQueueID(id)
+	return _u
+}
+
+// SetNillableQueueID sets the "queue" edge to the Queue entity by ID if the given value is not nil.
+func (_u *RepoUpdateOne) SetNillableQueueID(id *int) *RepoUpdateOne {
+	if id != nil {
+		_u = _u.SetQueueID(*id)
+	}
+	return _u
+}
+
+// SetQueue sets the "queue" edge to the Queue entity.
+func (_u *RepoUpdateOne) SetQueue(v *Queue) *RepoUpdateOne {
+	return _u.SetQueueID(v.ID)
+}
+
 // Mutation returns the RepoMutation object of the builder.
 func (_u *RepoUpdateOne) Mutation() *RepoMutation {
 	return _u.mutation
@@ -444,6 +518,12 @@ func (_u *RepoUpdateOne) RemoveRuns(v ...*Run) *RepoUpdateOne {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveRunIDs(ids...)
+}
+
+// ClearQueue clears the "queue" edge to the Queue entity.
+func (_u *RepoUpdateOne) ClearQueue() *RepoUpdateOne {
+	_u.mutation.ClearQueue()
+	return _u
 }
 
 // Where appends a list predicates to the RepoUpdate builder.
@@ -574,6 +654,35 @@ func (_u *RepoUpdateOne) sqlSave(ctx context.Context) (_node *Repo, err error) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(run.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.QueueCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   repo.QueueTable,
+			Columns: []string{repo.QueueColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(queue.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.QueueIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   repo.QueueTable,
+			Columns: []string{repo.QueueColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(queue.FieldID, field.TypeInt),
 			},
 		}
 		for _, k := range nodes {

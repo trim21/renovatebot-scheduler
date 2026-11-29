@@ -22,7 +22,7 @@ func NewForgejoClient(baseURL string) *ForgejoClient {
 	return &ForgejoClient{
 		client: resty.New().
 			SetBaseURL(strings.TrimRight(baseURL, "/")).
-			SetTimeout(30 * time.Second).
+			SetTimeout(30*time.Second).
 			SetHeader("Accept", "application/json"),
 	}
 }

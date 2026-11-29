@@ -27,7 +27,6 @@ type Config struct {
 	MaxRetries        int
 	RetryBackoff      time.Duration
 	Runner            runner.Kind
-	StartupRun        bool
 	// ScheduleInterval is the maximum time between runs of one repository.
 	// Zero disables periodic runs.
 	ScheduleInterval time.Duration
@@ -98,9 +97,6 @@ func loadConfig() (*Config, error) {
 	} else if cfg.MaxRetries < 0 {
 		problems = append(problems, "MAX_RETRIES must not be negative")
 	}
-	if cfg.StartupRun, err = envBool("STARTUP_RUN", true); err != nil {
-		problems = append(problems, err.Error())
-	}
 	if cfg.ScheduleInterval, err = envDuration("SCHEDULE_INTERVAL", 24*time.Hour); err != nil {
 		problems = append(problems, err.Error())
 	} else if cfg.ScheduleInterval < 0 {
@@ -162,16 +158,4 @@ func envInt(key string, def int) (int, error) {
 		return 0, fmt.Errorf("%s: %w", key, err)
 	}
 	return n, nil
-}
-
-func envBool(key string, def bool) (bool, error) {
-	raw := os.Getenv(key)
-	if raw == "" {
-		return def, nil
-	}
-	b, err := strconv.ParseBool(raw)
-	if err != nil {
-		return false, fmt.Errorf("%s: %w", key, err)
-	}
-	return b, nil
 }

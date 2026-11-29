@@ -6,6 +6,9 @@ import (
 	"entgo.io/ent/dialect/sql"
 )
 
+// Queue is the predicate function for queue builders.
+type Queue func(*sql.Selector)
+
 // Repo is the predicate function for repo builders.
 type Repo func(*sql.Selector)
 

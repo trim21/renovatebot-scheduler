@@ -37,5 +37,8 @@ func (Repo) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("runs", Run.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("queue", Queue.Type).
+			Unique().
+			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }

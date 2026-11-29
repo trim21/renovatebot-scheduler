@@ -57,14 +57,24 @@ Comment commands are forwarded as-is; Renovate decides whether `@bot rebase`, `@
 
 ## Scheduling
 
-Three independent sources of runs, all going through the same per-repository queue:
+Three sources of runs feed one queue:
 
 - **Webhooks** — the table above.
-- **Startup catch-up** — with `STARTUP_RUN=true` (the default) every enabled repository is queued
-  once on startup. Renovate is idempotent, so this is safe after a restart or crash.
-- **Periodic runs** — every minute the scheduler looks for repositories whose last run (`runs.started_at`)
-  is older than `SCHEDULE_INTERVAL` and queues them with trigger `schedule`. Repositories that never
-  ran are queued immediately on startup. Set `SCHEDULE_INTERVAL=0` to disable.
+- **Periodic runs** — every 10 minutes the scheduler looks for enabled repositories whose last run
+  (`runs.started_at`) is older than `SCHEDULE_INTERVAL` and that have nothing queued, and queues
+  them with trigger `schedule`. Repositories that never ran are queued on the first scan after
+  startup. Set `SCHEDULE_INTERVAL=0` to disable.
+
+Queued work lives in the `queue` table, one row per repository: an event moves the due time
+(`DEBOUNCE`) and the trigger of that row, so a burst of events results in one run, and an event that
+arrives while the repository is running marks the row for exactly one more run. Because the row is
+written before the run starts, pending work survives a restart and nothing queued is lost on
+shutdown.
+
+The dispatcher claims a due row with an atomic update before running it and keeps the claim alive
+with heartbeats; a claim whose owner stopped heartbeating is returned to the queue. This is what
+would let several instances share one queue, although the SQLite backend is meant for a single
+instance.
 
 ## Requirements
 
@@ -124,7 +134,6 @@ The service exposes `GET /healthz` for liveness checks.
 | `CONCURRENCY` | `2` | Maximum concurrent Renovate runs across all repositories. |
 | `MAX_RETRIES` | `2` | Retries after a failed run. |
 | `RETRY_BACKOFF` | `1m` | Backoff between retries, multiplied by the attempt number. |
-| `STARTUP_RUN` | `true` | Queue every enabled repository once on startup. |
 | `SCHEDULE_INTERVAL` | `24h` | Maximum time between runs of one repository. `0` disables periodic runs. |
 
 ### Runner
@@ -187,6 +196,8 @@ Everything lives in `DATA_DIR/scheduler.db` (SQLite, WAL mode):
 - `repos` — repositories with their webhook id, secret and who enabled them. Disabling removes the
   webhook and stops scheduling but keeps the row and its run history; deleting removes the row and
   cascades to its runs.
+- `queue` — at most one pending run per repository: trigger, due time, and which instance claimed
+  it.
 - `runs` — one row per run, referencing its repository: trigger, attempt, timings, exit code, error,
   and the captured log.
 

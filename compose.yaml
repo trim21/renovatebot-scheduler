@@ -73,7 +73,6 @@ services:
       # RUN_TIMEOUT: 30m
       # MAX_RETRIES: 2
       # RETRY_BACKOFF: 1m
-      # STARTUP_RUN: "true"
 
     volumes:
       - renovate-scheduler-data:/data

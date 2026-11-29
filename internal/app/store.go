@@ -68,6 +68,15 @@ type Store struct {
 	db     *sqlx.DB
 }
 
+// The database backend is chosen here and nowhere else: the ent schema and the
+// queries built with it are dialect agnostic. Switching to another backend
+// means replacing the driver import, dbDriver, dbDialect and the DSN below, and
+// keeping raw SQL portable (no backend specific literals).
+const (
+	dbDriver  = "sqlite"
+	dbDialect = dialect.SQLite
+)
+
 func OpenStore(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
@@ -75,18 +84,18 @@ func OpenStore(dir string) (*Store, error) {
 
 	dsn := "file:" + filepath.Join(dir, "scheduler.db") +
 		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
-	db, err := sql.Open("sqlite", dsn)
+	db, err := sql.Open(dbDriver, dsn)
 	if err != nil {
-		return nil, fmt.Errorf("open sqlite database: %w", err)
+		return nil, fmt.Errorf("open %s database: %w", dbDriver, err)
 	}
 
-	client := ent.NewClient(ent.Driver(entsql.OpenDB(dialect.SQLite, db)))
+	client := ent.NewClient(ent.Driver(entsql.OpenDB(dbDialect, db)))
 	if err := client.Schema.Create(context.Background()); err != nil {
 		_ = client.Close()
 		return nil, fmt.Errorf("migrate schema: %w", err)
 	}
 
-	return &Store{client: client, db: sqlx.NewDb(db, "sqlite")}, nil
+	return &Store{client: client, db: sqlx.NewDb(db, dbDriver)}, nil
 }
 
 func (s *Store) Close() error {
@@ -183,7 +192,7 @@ func (s *Store) Delete(fullName string) error {
 // StartRun records a run that is about to execute, so it shows up in the
 // history while it is still in progress.
 func (s *Store) StartRun(record RunRecord) error {
-	repoID, err := s.repoID(record.Repo)
+	repoID, err := s.repoID(context.Background(), record.Repo)
 	if err != nil {
 		return err
 	}
@@ -199,17 +208,6 @@ func (s *Store) StartRun(record RunRecord) error {
 		return fmt.Errorf("start run: %w", err)
 	}
 	return nil
-}
-
-func (s *Store) repoID(fullName string) (int, error) {
-	row, err := s.client.Repo.Query().
-		Select(repo.FieldID).
-		Where(repo.FullNameEQ(fullName)).
-		Only(context.Background())
-	if err != nil {
-		return 0, fmt.Errorf("look up repository %q: %w", fullName, err)
-	}
-	return row.ID, nil
 }
 
 // FinishRun stores the outcome and log of a run started with StartRun.
@@ -305,12 +303,12 @@ func (s *Store) UpdateRunLog(id string, log []byte) error {
 }
 
 // ReposRunSince returns the repositories with a run that started after t.
-func (s *Store) ReposRunSince(t time.Time) (map[string]struct{}, error) {
+func (s *Store) ReposRunSince(ctx context.Context, t time.Time) (map[string]struct{}, error) {
 	rows, err := s.client.Run.Query().
 		Select(run.FieldID, run.FieldRepoID).
 		Where(run.StartedAtGT(types.UnixTime(t))).
 		WithRepo().
-		All(context.Background())
+		All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("query recent runs: %w", err)
 	}
@@ -339,7 +337,7 @@ func (s *Store) ReposWithLastRun(ctx context.Context) ([]RepoWithLastRun, error)
 		SELECT repos.full_name, repos.default_branch, MAX(runs.finished_at) AS last_run
 		FROM repos
 		LEFT JOIN runs ON runs.repo_id = repos.id
-		WHERE repos.enabled = 1
+		WHERE repos.enabled
 		GROUP BY repos.full_name, repos.default_branch
 		ORDER BY repos.full_name`)
 	if err != nil {

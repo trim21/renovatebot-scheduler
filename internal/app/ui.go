@@ -82,6 +82,45 @@ type repoRow struct {
 	LastRun       time.Time
 }
 
+// WorkerState is the scheduling state of one repository.
+type WorkerState string
+
+const (
+	WorkerStateIdle    WorkerState = "idle"
+	WorkerStateQueued  WorkerState = "queued"
+	WorkerStateRunning WorkerState = "running"
+)
+
+// RepoStatus is the scheduling state of one repository, derived from the queue
+// table so that it is the same in every scheduler instance and after a restart.
+type RepoStatus struct {
+	Repo    string
+	State   WorkerState
+	Queued  int
+	Trigger string
+}
+
+// repoStatuses reads the queue state of every repository that has pending
+// work. Repositories without a queue row are idle.
+func (s *Server) repoStatuses(ctx context.Context) (map[string]RepoStatus, error) {
+	states, err := s.store.QueueStates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]RepoStatus, len(states))
+	for name, state := range states {
+		status := RepoStatus{Repo: name, State: WorkerStateQueued, Trigger: state.Trigger}
+		if state.Running {
+			status.State = WorkerStateRunning
+			if state.Rerun {
+				status.Queued = 1
+			}
+		}
+		out[name] = status
+	}
+	return out, nil
+}
+
 type pageData struct {
 	Login      string
 	CSRF       string
@@ -133,11 +172,19 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		logger.Error().Err(err).Msg("load repositories with their last run")
 	}
+	statuses, err := s.repoStatuses(r.Context())
+	if err != nil {
+		logger.Error().Err(err).Msg("load repository states")
+	}
 	for _, repo := range repos {
+		status, ok := statuses[repo.FullName]
+		if !ok {
+			status = RepoStatus{Repo: repo.FullName, State: WorkerStateIdle}
+		}
 		data.Enabled = append(data.Enabled, repoRow{
 			FullName:      repo.FullName,
 			DefaultBranch: repo.DefaultBranch,
-			Status:        s.sched.Status(repo.FullName),
+			Status:        status,
 			LastRun:       repo.LastRun.Time(),
 		})
 	}
@@ -305,7 +352,9 @@ func (s *Server) handleEnable(w http.ResponseWriter, r *http.Request) {
 		Int64("hook", hook.ID).
 		Msg("repository enabled")
 	// Run once right away so onboarding PRs appear without waiting for an event.
-	s.sched.Enqueue(fullName, "enable", true)
+	if err := s.sched.Enqueue(r.Context(), fullName, "enable", true); err != nil {
+		logger.Error().Err(err).Str("repo", fullName).Msg("queue initial run")
+	}
 	http.Redirect(w, r, "/repos", http.StatusFound)
 }
 
@@ -343,6 +392,9 @@ func (s *Server) handleDisable(w http.ResponseWriter, r *http.Request) {
 
 	s.deleteHook(ctx, sess, repo)
 
+	if err := s.store.ClearQueue(ctx, fullName); err != nil {
+		logger.Warn().Err(err).Str("repo", fullName).Msg("clear pending run")
+	}
 	if err := s.store.Disable(fullName); err != nil {
 		writeError(w, http.StatusInternalServerError, "disable repository: "+err.Error())
 		return
@@ -397,7 +449,10 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "repository is not enabled")
 		return
 	}
-	s.sched.Enqueue(fullName, "manual", true)
+	if err := s.sched.Enqueue(r.Context(), fullName, "manual", true); err != nil {
+		writeError(w, http.StatusInternalServerError, "queue run: "+err.Error())
+		return
+	}
 	logger.Info().Str("repo", fullName).Str("by", sess.Login).Msg("manual run requested")
 	http.Redirect(w, r, "/", http.StatusFound)
 }
@@ -484,9 +539,17 @@ func (s *Server) handleStatusAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	statuses, err := s.repoStatuses(r.Context())
+	if err != nil {
+		http.Error(w, "read queue state", http.StatusInternalServerError)
+		return
+	}
 	out := make(map[string]repoStatusJSON)
 	for _, repo := range s.store.List() {
-		status := s.sched.Status(repo.FullName)
+		status := statuses[repo.FullName]
+		if status.State == "" {
+			status.State = WorkerStateIdle
+		}
 		out[repo.FullName] = repoStatusJSON{
 			State:  status.State,
 			Queued: status.Queued,
@@ -556,7 +619,11 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.sched.Enqueue(repo.FullName, event, false)
+	if err := s.sched.Enqueue(r.Context(), repo.FullName, event, false); err != nil {
+		logger.Error().Err(err).Str("repo", repo.FullName).Msg("queue webhook run")
+		http.Error(w, "queue run", http.StatusInternalServerError)
+		return
+	}
 	logger.Info().Str("repo", repo.FullName).Str("event", event).Str("reason", decision.Reason).Msg("webhook accepted")
 	_, _ = fmt.Fprint(w, `{"ok":true}`)
 }

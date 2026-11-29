@@ -12,6 +12,8 @@ import (
 // Tx is a transactional client that is created by calling Client.Tx().
 type Tx struct {
 	config
+	// Queue is the client for interacting with the Queue builders.
+	Queue *QueueClient
 	// Repo is the client for interacting with the Repo builders.
 	Repo *RepoClient
 	// Run is the client for interacting with the Run builders.
@@ -149,6 +151,7 @@ func (tx *Tx) Client() *Client {
 }
 
 func (tx *Tx) init() {
+	tx.Queue = NewQueueClient(tx.config)
 	tx.Repo = NewRepoClient(tx.config)
 	tx.Run = NewRunClient(tx.config)
 	tx.Session = NewSessionClient(tx.config)
@@ -161,7 +164,7 @@ func (tx *Tx) init() {
 // of them in order to commit or rollback the transaction.
 //
 // If a closed transaction is embedded in one of the generated entities, and the entity
-// applies a query, for example: Repo.QueryXXX(), the query will be executed
+// applies a query, for example: Queue.QueryXXX(), the query will be executed
 // through the driver which created this transaction.
 //
 // Note that txDriver is not goroutine safe.

@@ -9,6 +9,7 @@ import (
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/queue"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
@@ -84,6 +85,25 @@ func (_c *RepoCreate) AddRuns(v ...*Run) *RepoCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddRunIDs(ids...)
+}
+
+// SetQueueID sets the "queue" edge to the Queue entity by ID.
+func (_c *RepoCreate) SetQueueID(id int) *RepoCreate {
+	_c.mutation.SetQueueID(id)
+	return _c
+}
+
+// SetNillableQueueID sets the "queue" edge to the Queue entity by ID if the given value is not nil.
+func (_c *RepoCreate) SetNillableQueueID(id *int) *RepoCreate {
+	if id != nil {
+		_c = _c.SetQueueID(*id)
+	}
+	return _c
+}
+
+// SetQueue sets the "queue" edge to the Queue entity.
+func (_c *RepoCreate) SetQueue(v *Queue) *RepoCreate {
+	return _c.SetQueueID(v.ID)
 }
 
 // Mutation returns the RepoMutation object of the builder.
@@ -213,6 +233,22 @@ func (_c *RepoCreate) createSpec() (*Repo, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(run.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.QueueIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   repo.QueueTable,
+			Columns: []string{repo.QueueColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(queue.FieldID, field.TypeInt),
 			},
 		}
 		for _, k := range nodes {

@@ -9,6 +9,18 @@ import (
 	"github.com/trim21/renovatebot-scheduler/internal/ent"
 )
 
+// The QueueFunc type is an adapter to allow the use of ordinary
+// function as Queue mutator.
+type QueueFunc func(context.Context, *ent.QueueMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f QueueFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.QueueMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.QueueMutation", m)
+}
+
 // The RepoFunc type is an adapter to allow the use of ordinary
 // function as Repo mutator.
 type RepoFunc func(context.Context, *ent.RepoMutation) (ent.Value, error)

@@ -8,6 +8,7 @@ import (
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/queue"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
@@ -41,9 +42,11 @@ type Repo struct {
 type RepoEdges struct {
 	// Runs holds the value of the runs edge.
 	Runs []*Run `json:"runs,omitempty"`
+	// Queue holds the value of the queue edge.
+	Queue *Queue `json:"queue,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [1]bool
+	loadedTypes [2]bool
 }
 
 // RunsOrErr returns the Runs value or an error if the edge
@@ -53,6 +56,17 @@ func (e RepoEdges) RunsOrErr() ([]*Run, error) {
 		return e.Runs, nil
 	}
 	return nil, &NotLoadedError{edge: "runs"}
+}
+
+// QueueOrErr returns the Queue value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e RepoEdges) QueueOrErr() (*Queue, error) {
+	if e.Queue != nil {
+		return e.Queue, nil
+	} else if e.loadedTypes[1] {
+		return nil, &NotFoundError{label: queue.Label}
+	}
+	return nil, &NotLoadedError{edge: "queue"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -147,6 +161,11 @@ func (_m *Repo) Value(name string) (ent.Value, error) {
 // QueryRuns queries the "runs" edge of the Repo entity.
 func (_m *Repo) QueryRuns() *RunQuery {
 	return NewRepoClient(_m.config).QueryRuns(_m)
+}
+
+// QueryQueue queries the "queue" edge of the Repo entity.
+func (_m *Repo) QueryQueue() *QueueQuery {
+	return NewRepoClient(_m.config).QueryQueue(_m)
 }
 
 // Update returns a builder for updating this Repo.
