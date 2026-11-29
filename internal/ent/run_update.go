@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
@@ -28,16 +29,16 @@ func (_u *RunUpdate) Where(ps ...predicate.Run) *RunUpdate {
 	return _u
 }
 
-// SetRepo sets the "repo" field.
-func (_u *RunUpdate) SetRepo(v string) *RunUpdate {
-	_u.mutation.SetRepo(v)
+// SetRepoID sets the "repo_id" field.
+func (_u *RunUpdate) SetRepoID(v int) *RunUpdate {
+	_u.mutation.SetRepoID(v)
 	return _u
 }
 
-// SetNillableRepo sets the "repo" field if the given value is not nil.
-func (_u *RunUpdate) SetNillableRepo(v *string) *RunUpdate {
+// SetNillableRepoID sets the "repo_id" field if the given value is not nil.
+func (_u *RunUpdate) SetNillableRepoID(v *int) *RunUpdate {
 	if v != nil {
-		_u.SetRepo(*v)
+		_u.SetRepoID(*v)
 	}
 	return _u
 }
@@ -158,9 +159,20 @@ func (_u *RunUpdate) ClearLog() *RunUpdate {
 	return _u
 }
 
+// SetRepo sets the "repo" edge to the Repo entity.
+func (_u *RunUpdate) SetRepo(v *Repo) *RunUpdate {
+	return _u.SetRepoID(v.ID)
+}
+
 // Mutation returns the RunMutation object of the builder.
 func (_u *RunUpdate) Mutation() *RunMutation {
 	return _u.mutation
+}
+
+// ClearRepo clears the "repo" edge to the Repo entity.
+func (_u *RunUpdate) ClearRepo() *RunUpdate {
+	_u.mutation.ClearRepo()
+	return _u
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -190,7 +202,18 @@ func (_u *RunUpdate) ExecX(ctx context.Context) {
 	}
 }
 
+// check runs all checks and user-defined validators on the builder.
+func (_u *RunUpdate) check() error {
+	if _u.mutation.RepoCleared() && len(_u.mutation.RepoIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "Run.repo"`)
+	}
+	return nil
+}
+
 func (_u *RunUpdate) sqlSave(ctx context.Context) (_node int, err error) {
+	if err := _u.check(); err != nil {
+		return _node, err
+	}
 	_spec := sqlgraph.NewUpdateSpec(run.Table, run.Columns, sqlgraph.NewFieldSpec(run.FieldID, field.TypeString))
 	if ps := _u.mutation.predicates; len(ps) > 0 {
 		_spec.Predicate = func(selector *sql.Selector) {
@@ -198,9 +221,6 @@ func (_u *RunUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 				ps[i](selector)
 			}
 		}
-	}
-	if value, ok := _u.mutation.Repo(); ok {
-		_spec.SetField(run.FieldRepo, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Trigger(); ok {
 		_spec.SetField(run.FieldTrigger, field.TypeString, value)
@@ -235,6 +255,35 @@ func (_u *RunUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.LogCleared() {
 		_spec.ClearField(run.FieldLog, field.TypeBytes)
 	}
+	if _u.mutation.RepoCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   run.RepoTable,
+			Columns: []string{run.RepoColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(repo.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RepoIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   run.RepoTable,
+			Columns: []string{run.RepoColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(repo.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{run.Label}
@@ -255,16 +304,16 @@ type RunUpdateOne struct {
 	mutation *RunMutation
 }
 
-// SetRepo sets the "repo" field.
-func (_u *RunUpdateOne) SetRepo(v string) *RunUpdateOne {
-	_u.mutation.SetRepo(v)
+// SetRepoID sets the "repo_id" field.
+func (_u *RunUpdateOne) SetRepoID(v int) *RunUpdateOne {
+	_u.mutation.SetRepoID(v)
 	return _u
 }
 
-// SetNillableRepo sets the "repo" field if the given value is not nil.
-func (_u *RunUpdateOne) SetNillableRepo(v *string) *RunUpdateOne {
+// SetNillableRepoID sets the "repo_id" field if the given value is not nil.
+func (_u *RunUpdateOne) SetNillableRepoID(v *int) *RunUpdateOne {
 	if v != nil {
-		_u.SetRepo(*v)
+		_u.SetRepoID(*v)
 	}
 	return _u
 }
@@ -385,9 +434,20 @@ func (_u *RunUpdateOne) ClearLog() *RunUpdateOne {
 	return _u
 }
 
+// SetRepo sets the "repo" edge to the Repo entity.
+func (_u *RunUpdateOne) SetRepo(v *Repo) *RunUpdateOne {
+	return _u.SetRepoID(v.ID)
+}
+
 // Mutation returns the RunMutation object of the builder.
 func (_u *RunUpdateOne) Mutation() *RunMutation {
 	return _u.mutation
+}
+
+// ClearRepo clears the "repo" edge to the Repo entity.
+func (_u *RunUpdateOne) ClearRepo() *RunUpdateOne {
+	_u.mutation.ClearRepo()
+	return _u
 }
 
 // Where appends a list predicates to the RunUpdate builder.
@@ -430,7 +490,18 @@ func (_u *RunUpdateOne) ExecX(ctx context.Context) {
 	}
 }
 
+// check runs all checks and user-defined validators on the builder.
+func (_u *RunUpdateOne) check() error {
+	if _u.mutation.RepoCleared() && len(_u.mutation.RepoIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "Run.repo"`)
+	}
+	return nil
+}
+
 func (_u *RunUpdateOne) sqlSave(ctx context.Context) (_node *Run, err error) {
+	if err := _u.check(); err != nil {
+		return _node, err
+	}
 	_spec := sqlgraph.NewUpdateSpec(run.Table, run.Columns, sqlgraph.NewFieldSpec(run.FieldID, field.TypeString))
 	id, ok := _u.mutation.ID()
 	if !ok {
@@ -455,9 +526,6 @@ func (_u *RunUpdateOne) sqlSave(ctx context.Context) (_node *Run, err error) {
 				ps[i](selector)
 			}
 		}
-	}
-	if value, ok := _u.mutation.Repo(); ok {
-		_spec.SetField(run.FieldRepo, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Trigger(); ok {
 		_spec.SetField(run.FieldTrigger, field.TypeString, value)
@@ -491,6 +559,35 @@ func (_u *RunUpdateOne) sqlSave(ctx context.Context) (_node *Run, err error) {
 	}
 	if _u.mutation.LogCleared() {
 		_spec.ClearField(run.FieldLog, field.TypeBytes)
+	}
+	if _u.mutation.RepoCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   run.RepoTable,
+			Columns: []string{run.RepoColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(repo.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RepoIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   run.RepoTable,
+			Columns: []string{run.RepoColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(repo.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_node = &Run{config: _u.config}
 	_spec.Assign = _node.assignValues

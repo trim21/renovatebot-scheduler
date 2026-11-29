@@ -2,6 +2,7 @@ package schema
 
 import (
 	"entgo.io/ent"
+	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
 
@@ -17,7 +18,7 @@ func (Run) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("id").
 			Comment("run id"),
-		field.String("repo"),
+		field.Int("repo_id"),
 		field.String("trigger"),
 		field.Int("attempt"),
 		field.Time("started_at").
@@ -36,9 +37,19 @@ func (Run) Fields() []ent.Field {
 	}
 }
 
+func (Run) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.From("repo", Repo.Type).
+			Ref("runs").
+			Field("repo_id").
+			Unique().
+			Required(),
+	}
+}
+
 func (Run) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("repo"),
+		index.Fields("repo_id"),
 		index.Fields("started_at"),
 	}
 }

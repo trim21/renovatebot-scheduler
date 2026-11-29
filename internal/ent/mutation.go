@@ -44,7 +44,11 @@ type RepoMutation struct {
 	hook_token     *string
 	enabled_by     *string
 	enabled_at     *types.UnixTime
+	enabled        *bool
 	clearedFields  map[string]struct{}
+	runs           map[string]struct{}
+	removedruns    map[string]struct{}
+	clearedruns    bool
 	done           bool
 	oldValue       func(context.Context) (*Repo, error)
 	predicates     []predicate.Repo
@@ -384,6 +388,96 @@ func (m *RepoMutation) ResetEnabledAt() {
 	m.enabled_at = nil
 }
 
+// SetEnabled sets the "enabled" field.
+func (m *RepoMutation) SetEnabled(b bool) {
+	m.enabled = &b
+}
+
+// Enabled returns the value of the "enabled" field in the mutation.
+func (m *RepoMutation) Enabled() (r bool, exists bool) {
+	v := m.enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnabled returns the old "enabled" field's value of the Repo entity.
+// If the Repo object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RepoMutation) OldEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnabled: %w", err)
+	}
+	return oldValue.Enabled, nil
+}
+
+// ResetEnabled resets all changes to the "enabled" field.
+func (m *RepoMutation) ResetEnabled() {
+	m.enabled = nil
+}
+
+// AddRunIDs adds the "runs" edge to the Run entity by ids.
+func (m *RepoMutation) AddRunIDs(ids ...string) {
+	if m.runs == nil {
+		m.runs = make(map[string]struct{})
+	}
+	for i := range ids {
+		m.runs[ids[i]] = struct{}{}
+	}
+}
+
+// ClearRuns clears the "runs" edge to the Run entity.
+func (m *RepoMutation) ClearRuns() {
+	m.clearedruns = true
+}
+
+// RunsCleared reports if the "runs" edge to the Run entity was cleared.
+func (m *RepoMutation) RunsCleared() bool {
+	return m.clearedruns
+}
+
+// RemoveRunIDs removes the "runs" edge to the Run entity by IDs.
+func (m *RepoMutation) RemoveRunIDs(ids ...string) {
+	if m.removedruns == nil {
+		m.removedruns = make(map[string]struct{})
+	}
+	for i := range ids {
+		delete(m.runs, ids[i])
+		m.removedruns[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedRuns returns the removed IDs of the "runs" edge to the Run entity.
+func (m *RepoMutation) RemovedRunsIDs() (ids []string) {
+	for id := range m.removedruns {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// RunsIDs returns the "runs" edge IDs in the mutation.
+func (m *RepoMutation) RunsIDs() (ids []string) {
+	for id := range m.runs {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetRuns resets all changes to the "runs" edge.
+func (m *RepoMutation) ResetRuns() {
+	m.runs = nil
+	m.clearedruns = false
+	m.removedruns = nil
+}
+
 // Where appends a list predicates to the RepoMutation builder.
 func (m *RepoMutation) Where(ps ...predicate.Repo) {
 	m.predicates = append(m.predicates, ps...)
@@ -418,7 +512,7 @@ func (m *RepoMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *RepoMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 7)
 	if m.full_name != nil {
 		fields = append(fields, repo.FieldFullName)
 	}
@@ -436,6 +530,9 @@ func (m *RepoMutation) Fields() []string {
 	}
 	if m.enabled_at != nil {
 		fields = append(fields, repo.FieldEnabledAt)
+	}
+	if m.enabled != nil {
+		fields = append(fields, repo.FieldEnabled)
 	}
 	return fields
 }
@@ -457,6 +554,8 @@ func (m *RepoMutation) Field(name string) (ent.Value, bool) {
 		return m.EnabledBy()
 	case repo.FieldEnabledAt:
 		return m.EnabledAt()
+	case repo.FieldEnabled:
+		return m.Enabled()
 	}
 	return nil, false
 }
@@ -478,6 +577,8 @@ func (m *RepoMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldEnabledBy(ctx)
 	case repo.FieldEnabledAt:
 		return m.OldEnabledAt(ctx)
+	case repo.FieldEnabled:
+		return m.OldEnabled(ctx)
 	}
 	return nil, fmt.Errorf("unknown Repo field %s", name)
 }
@@ -528,6 +629,13 @@ func (m *RepoMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetEnabledAt(v)
+		return nil
+	case repo.FieldEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnabled(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Repo field %s", name)
@@ -611,55 +719,94 @@ func (m *RepoMutation) ResetField(name string) error {
 	case repo.FieldEnabledAt:
 		m.ResetEnabledAt()
 		return nil
+	case repo.FieldEnabled:
+		m.ResetEnabled()
+		return nil
 	}
 	return fmt.Errorf("unknown Repo field %s", name)
 }
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *RepoMutation) AddedEdges() []string {
-	edges := make([]string, 0, 0)
+	edges := make([]string, 0, 1)
+	if m.runs != nil {
+		edges = append(edges, repo.EdgeRuns)
+	}
 	return edges
 }
 
 // AddedIDs returns all IDs (to other nodes) that were added for the given edge
 // name in this mutation.
 func (m *RepoMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case repo.EdgeRuns:
+		ids := make([]ent.Value, 0, len(m.runs))
+		for id := range m.runs {
+			ids = append(ids, id)
+		}
+		return ids
+	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *RepoMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 0)
+	edges := make([]string, 0, 1)
+	if m.removedruns != nil {
+		edges = append(edges, repo.EdgeRuns)
+	}
 	return edges
 }
 
 // RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
 // the given name in this mutation.
 func (m *RepoMutation) RemovedIDs(name string) []ent.Value {
+	switch name {
+	case repo.EdgeRuns:
+		ids := make([]ent.Value, 0, len(m.removedruns))
+		for id := range m.removedruns {
+			ids = append(ids, id)
+		}
+		return ids
+	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *RepoMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 0)
+	edges := make([]string, 0, 1)
+	if m.clearedruns {
+		edges = append(edges, repo.EdgeRuns)
+	}
 	return edges
 }
 
 // EdgeCleared returns a boolean which indicates if the edge with the given name
 // was cleared in this mutation.
 func (m *RepoMutation) EdgeCleared(name string) bool {
+	switch name {
+	case repo.EdgeRuns:
+		return m.clearedruns
+	}
 	return false
 }
 
 // ClearEdge clears the value of the edge with the given name. It returns an error
 // if that edge is not defined in the schema.
 func (m *RepoMutation) ClearEdge(name string) error {
+	switch name {
+	}
 	return fmt.Errorf("unknown Repo unique edge %s", name)
 }
 
 // ResetEdge resets all changes to the edge with the given name in this mutation.
 // It returns an error if the edge is not defined in the schema.
 func (m *RepoMutation) ResetEdge(name string) error {
+	switch name {
+	case repo.EdgeRuns:
+		m.ResetRuns()
+		return nil
+	}
 	return fmt.Errorf("unknown Repo edge %s", name)
 }
 
@@ -669,7 +816,6 @@ type RunMutation struct {
 	op            Op
 	typ           string
 	id            *string
-	repo          *string
 	trigger       *string
 	attempt       *int
 	addattempt    *int
@@ -680,6 +826,8 @@ type RunMutation struct {
 	error         *string
 	log           *[]byte
 	clearedFields map[string]struct{}
+	repo          *int
+	clearedrepo   bool
 	done          bool
 	oldValue      func(context.Context) (*Run, error)
 	predicates    []predicate.Run
@@ -789,13 +937,13 @@ func (m *RunMutation) IDs(ctx context.Context) ([]string, error) {
 	}
 }
 
-// SetRepo sets the "repo" field.
-func (m *RunMutation) SetRepo(s string) {
-	m.repo = &s
+// SetRepoID sets the "repo_id" field.
+func (m *RunMutation) SetRepoID(i int) {
+	m.repo = &i
 }
 
-// Repo returns the value of the "repo" field in the mutation.
-func (m *RunMutation) Repo() (r string, exists bool) {
+// RepoID returns the value of the "repo_id" field in the mutation.
+func (m *RunMutation) RepoID() (r int, exists bool) {
 	v := m.repo
 	if v == nil {
 		return
@@ -803,25 +951,25 @@ func (m *RunMutation) Repo() (r string, exists bool) {
 	return *v, true
 }
 
-// OldRepo returns the old "repo" field's value of the Run entity.
+// OldRepoID returns the old "repo_id" field's value of the Run entity.
 // If the Run object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *RunMutation) OldRepo(ctx context.Context) (v string, err error) {
+func (m *RunMutation) OldRepoID(ctx context.Context) (v int, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldRepo is only allowed on UpdateOne operations")
+		return v, errors.New("OldRepoID is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldRepo requires an ID field in the mutation")
+		return v, errors.New("OldRepoID requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldRepo: %w", err)
+		return v, fmt.Errorf("querying old value for OldRepoID: %w", err)
 	}
-	return oldValue.Repo, nil
+	return oldValue.RepoID, nil
 }
 
-// ResetRepo resets all changes to the "repo" field.
-func (m *RunMutation) ResetRepo() {
+// ResetRepoID resets all changes to the "repo_id" field.
+func (m *RunMutation) ResetRepoID() {
 	m.repo = nil
 }
 
@@ -1143,6 +1291,33 @@ func (m *RunMutation) ResetLog() {
 	delete(m.clearedFields, run.FieldLog)
 }
 
+// ClearRepo clears the "repo" edge to the Repo entity.
+func (m *RunMutation) ClearRepo() {
+	m.clearedrepo = true
+	m.clearedFields[run.FieldRepoID] = struct{}{}
+}
+
+// RepoCleared reports if the "repo" edge to the Repo entity was cleared.
+func (m *RunMutation) RepoCleared() bool {
+	return m.clearedrepo
+}
+
+// RepoIDs returns the "repo" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// RepoID instead. It exists only for internal usage by the builders.
+func (m *RunMutation) RepoIDs() (ids []int) {
+	if id := m.repo; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetRepo resets all changes to the "repo" edge.
+func (m *RunMutation) ResetRepo() {
+	m.repo = nil
+	m.clearedrepo = false
+}
+
 // Where appends a list predicates to the RunMutation builder.
 func (m *RunMutation) Where(ps ...predicate.Run) {
 	m.predicates = append(m.predicates, ps...)
@@ -1179,7 +1354,7 @@ func (m *RunMutation) Type() string {
 func (m *RunMutation) Fields() []string {
 	fields := make([]string, 0, 8)
 	if m.repo != nil {
-		fields = append(fields, run.FieldRepo)
+		fields = append(fields, run.FieldRepoID)
 	}
 	if m.trigger != nil {
 		fields = append(fields, run.FieldTrigger)
@@ -1210,8 +1385,8 @@ func (m *RunMutation) Fields() []string {
 // schema.
 func (m *RunMutation) Field(name string) (ent.Value, bool) {
 	switch name {
-	case run.FieldRepo:
-		return m.Repo()
+	case run.FieldRepoID:
+		return m.RepoID()
 	case run.FieldTrigger:
 		return m.Trigger()
 	case run.FieldAttempt:
@@ -1235,8 +1410,8 @@ func (m *RunMutation) Field(name string) (ent.Value, bool) {
 // database failed.
 func (m *RunMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
 	switch name {
-	case run.FieldRepo:
-		return m.OldRepo(ctx)
+	case run.FieldRepoID:
+		return m.OldRepoID(ctx)
 	case run.FieldTrigger:
 		return m.OldTrigger(ctx)
 	case run.FieldAttempt:
@@ -1260,12 +1435,12 @@ func (m *RunMutation) OldField(ctx context.Context, name string) (ent.Value, err
 // type.
 func (m *RunMutation) SetField(name string, value ent.Value) error {
 	switch name {
-	case run.FieldRepo:
-		v, ok := value.(string)
+	case run.FieldRepoID:
+		v, ok := value.(int)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetRepo(v)
+		m.SetRepoID(v)
 		return nil
 	case run.FieldTrigger:
 		v, ok := value.(string)
@@ -1407,8 +1582,8 @@ func (m *RunMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *RunMutation) ResetField(name string) error {
 	switch name {
-	case run.FieldRepo:
-		m.ResetRepo()
+	case run.FieldRepoID:
+		m.ResetRepoID()
 		return nil
 	case run.FieldTrigger:
 		m.ResetTrigger()
@@ -1437,19 +1612,28 @@ func (m *RunMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *RunMutation) AddedEdges() []string {
-	edges := make([]string, 0, 0)
+	edges := make([]string, 0, 1)
+	if m.repo != nil {
+		edges = append(edges, run.EdgeRepo)
+	}
 	return edges
 }
 
 // AddedIDs returns all IDs (to other nodes) that were added for the given edge
 // name in this mutation.
 func (m *RunMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case run.EdgeRepo:
+		if id := m.repo; id != nil {
+			return []ent.Value{*id}
+		}
+	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *RunMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 0)
+	edges := make([]string, 0, 1)
 	return edges
 }
 
@@ -1461,25 +1645,42 @@ func (m *RunMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *RunMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 0)
+	edges := make([]string, 0, 1)
+	if m.clearedrepo {
+		edges = append(edges, run.EdgeRepo)
+	}
 	return edges
 }
 
 // EdgeCleared returns a boolean which indicates if the edge with the given name
 // was cleared in this mutation.
 func (m *RunMutation) EdgeCleared(name string) bool {
+	switch name {
+	case run.EdgeRepo:
+		return m.clearedrepo
+	}
 	return false
 }
 
 // ClearEdge clears the value of the edge with the given name. It returns an error
 // if that edge is not defined in the schema.
 func (m *RunMutation) ClearEdge(name string) error {
+	switch name {
+	case run.EdgeRepo:
+		m.ClearRepo()
+		return nil
+	}
 	return fmt.Errorf("unknown Run unique edge %s", name)
 }
 
 // ResetEdge resets all changes to the edge with the given name in this mutation.
 // It returns an error if the edge is not defined in the schema.
 func (m *RunMutation) ResetEdge(name string) error {
+	switch name {
+	case run.EdgeRepo:
+		m.ResetRepo()
+		return nil
+	}
 	return fmt.Errorf("unknown Run edge %s", name)
 }
 

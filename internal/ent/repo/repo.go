@@ -4,6 +4,7 @@ package repo
 
 import (
 	"entgo.io/ent/dialect/sql"
+	"entgo.io/ent/dialect/sql/sqlgraph"
 )
 
 const (
@@ -23,8 +24,19 @@ const (
 	FieldEnabledBy = "enabled_by"
 	// FieldEnabledAt holds the string denoting the enabled_at field in the database.
 	FieldEnabledAt = "enabled_at"
+	// FieldEnabled holds the string denoting the enabled field in the database.
+	FieldEnabled = "enabled"
+	// EdgeRuns holds the string denoting the runs edge name in mutations.
+	EdgeRuns = "runs"
 	// Table holds the table name of the repo in the database.
 	Table = "repos"
+	// RunsTable is the table that holds the runs relation/edge.
+	RunsTable = "runs"
+	// RunsInverseTable is the table name for the Run entity.
+	// It exists in this package in order to avoid circular dependency with the "run" package.
+	RunsInverseTable = "runs"
+	// RunsColumn is the table column denoting the runs relation/edge.
+	RunsColumn = "repo_id"
 )
 
 // Columns holds all SQL columns for repo fields.
@@ -36,6 +48,7 @@ var Columns = []string{
 	FieldHookToken,
 	FieldEnabledBy,
 	FieldEnabledAt,
+	FieldEnabled,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -47,6 +60,11 @@ func ValidColumn(column string) bool {
 	}
 	return false
 }
+
+var (
+	// DefaultEnabled holds the default value on creation for the "enabled" field.
+	DefaultEnabled bool
+)
 
 // OrderOption defines the ordering options for the Repo queries.
 type OrderOption func(*sql.Selector)
@@ -84,4 +102,30 @@ func ByEnabledBy(opts ...sql.OrderTermOption) OrderOption {
 // ByEnabledAt orders the results by the enabled_at field.
 func ByEnabledAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldEnabledAt, opts...).ToFunc()
+}
+
+// ByEnabled orders the results by the enabled field.
+func ByEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEnabled, opts...).ToFunc()
+}
+
+// ByRunsCount orders the results by runs count.
+func ByRunsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newRunsStep(), opts...)
+	}
+}
+
+// ByRuns orders the results by runs terms.
+func ByRuns(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newRunsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+func newRunsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(RunsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, RunsTable, RunsColumn),
+	)
 }

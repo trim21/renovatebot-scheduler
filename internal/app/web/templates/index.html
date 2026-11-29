@@ -11,10 +11,11 @@
 <td><a href="/runs?repo={{.FullName}}"><code>{{.FullName}}</code></a></td>
 <td><span data-repo="{{.FullName}}" class="state-{{.Status.State}}">{{.Status.State}}</span></td>
 <td>{{if .Status.Trigger}}{{.Status.Trigger}}{{else}}<span class="muted">-</span>{{end}}</td>
-<td>{{if .Status.LastFinish.IsZero}}<span class="muted">-</span>{{else}}{{fmtTime .Status.LastFinish}}{{end}}</td>
+<td>{{if .LastRun.IsZero}}<span class="muted">-</span>{{else}}{{fmtTime .LastRun}}{{end}}</td>
 <td>
 <form method="post" action="/repos/run"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="repo" value="{{.FullName}}"><button class="button">Run now</button></form>
 <form method="post" action="/repos/disable"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="repo" value="{{.FullName}}"><button class="button">Disable</button></form>
+<form method="post" action="/repos/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="repo" value="{{.FullName}}"><button class="button">Delete</button></form>
 </td>
 </tr>
 {{end}}

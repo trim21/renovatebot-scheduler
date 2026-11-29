@@ -10,6 +10,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
@@ -56,6 +57,35 @@ func (_c *RepoCreate) SetEnabledAt(v types.UnixTime) *RepoCreate {
 	return _c
 }
 
+// SetEnabled sets the "enabled" field.
+func (_c *RepoCreate) SetEnabled(v bool) *RepoCreate {
+	_c.mutation.SetEnabled(v)
+	return _c
+}
+
+// SetNillableEnabled sets the "enabled" field if the given value is not nil.
+func (_c *RepoCreate) SetNillableEnabled(v *bool) *RepoCreate {
+	if v != nil {
+		_c.SetEnabled(*v)
+	}
+	return _c
+}
+
+// AddRunIDs adds the "runs" edge to the Run entity by IDs.
+func (_c *RepoCreate) AddRunIDs(ids ...string) *RepoCreate {
+	_c.mutation.AddRunIDs(ids...)
+	return _c
+}
+
+// AddRuns adds the "runs" edges to the Run entity.
+func (_c *RepoCreate) AddRuns(v ...*Run) *RepoCreate {
+	ids := make([]string, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddRunIDs(ids...)
+}
+
 // Mutation returns the RepoMutation object of the builder.
 func (_c *RepoCreate) Mutation() *RepoMutation {
 	return _c.mutation
@@ -63,6 +93,7 @@ func (_c *RepoCreate) Mutation() *RepoMutation {
 
 // Save creates the Repo in the database.
 func (_c *RepoCreate) Save(ctx context.Context) (*Repo, error) {
+	_c.defaults()
 	return withHooks(ctx, _c.sqlSave, _c.mutation, _c.hooks)
 }
 
@@ -88,6 +119,14 @@ func (_c *RepoCreate) ExecX(ctx context.Context) {
 	}
 }
 
+// defaults sets the default values of the builder before save.
+func (_c *RepoCreate) defaults() {
+	if _, ok := _c.mutation.Enabled(); !ok {
+		v := repo.DefaultEnabled
+		_c.mutation.SetEnabled(v)
+	}
+}
+
 // check runs all checks and user-defined validators on the builder.
 func (_c *RepoCreate) check() error {
 	if _, ok := _c.mutation.FullName(); !ok {
@@ -107,6 +146,9 @@ func (_c *RepoCreate) check() error {
 	}
 	if _, ok := _c.mutation.EnabledAt(); !ok {
 		return &ValidationError{Name: "enabled_at", err: errors.New(`ent: missing required field "Repo.enabled_at"`)}
+	}
+	if _, ok := _c.mutation.Enabled(); !ok {
+		return &ValidationError{Name: "enabled", err: errors.New(`ent: missing required field "Repo.enabled"`)}
 	}
 	return nil
 }
@@ -158,6 +200,26 @@ func (_c *RepoCreate) createSpec() (*Repo, *sqlgraph.CreateSpec) {
 		_spec.SetField(repo.FieldEnabledAt, field.TypeTime, value)
 		_node.EnabledAt = value
 	}
+	if value, ok := _c.mutation.Enabled(); ok {
+		_spec.SetField(repo.FieldEnabled, field.TypeBool, value)
+		_node.Enabled = value
+	}
+	if nodes := _c.mutation.RunsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   repo.RunsTable,
+			Columns: []string{repo.RunsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(run.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
 	return _node, _spec
 }
 
@@ -179,6 +241,7 @@ func (_c *RepoCreateBulk) Save(ctx context.Context) ([]*Repo, error) {
 	for i := range _c.builders {
 		func(i int, root context.Context) {
 			builder := _c.builders[i]
+			builder.defaults()
 			var mut Mutator = MutateFunc(func(ctx context.Context, m Mutation) (Value, error) {
 				mutation, ok := m.(*RepoMutation)
 				if !ok {

@@ -6,6 +6,7 @@ require (
 	entgo.io/ent v0.14.6
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-http-utils/etag v0.0.0-20161124023236-513ea8f21eb1
+	github.com/jmoiron/sqlx v1.4.0
 	github.com/moby/moby/api v1.56.1
 	github.com/moby/moby/client v0.6.2
 	github.com/rs/zerolog v1.35.1

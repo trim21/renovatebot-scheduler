@@ -17,6 +17,7 @@ var (
 		{Name: "hook_token", Type: field.TypeString, Unique: true},
 		{Name: "enabled_by", Type: field.TypeString},
 		{Name: "enabled_at", Type: field.TypeTime},
+		{Name: "enabled", Type: field.TypeBool, Default: true},
 	}
 	// ReposTable holds the schema information for the "repos" table.
 	ReposTable = &schema.Table{
@@ -27,7 +28,6 @@ var (
 	// RunsColumns holds the columns for the "runs" table.
 	RunsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
-		{Name: "repo", Type: field.TypeString},
 		{Name: "trigger", Type: field.TypeString},
 		{Name: "attempt", Type: field.TypeInt},
 		{Name: "started_at", Type: field.TypeTime},
@@ -35,22 +35,31 @@ var (
 		{Name: "exit_code", Type: field.TypeInt, Default: -1},
 		{Name: "error", Type: field.TypeString, Default: ""},
 		{Name: "log", Type: field.TypeBytes, Nullable: true},
+		{Name: "repo_id", Type: field.TypeInt},
 	}
 	// RunsTable holds the schema information for the "runs" table.
 	RunsTable = &schema.Table{
 		Name:       "runs",
 		Columns:    RunsColumns,
 		PrimaryKey: []*schema.Column{RunsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "runs_repos_runs",
+				Columns:    []*schema.Column{RunsColumns[8]},
+				RefColumns: []*schema.Column{ReposColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
 		Indexes: []*schema.Index{
 			{
-				Name:    "run_repo",
+				Name:    "run_repo_id",
 				Unique:  false,
-				Columns: []*schema.Column{RunsColumns[1]},
+				Columns: []*schema.Column{RunsColumns[8]},
 			},
 			{
 				Name:    "run_started_at",
 				Unique:  false,
-				Columns: []*schema.Column{RunsColumns[4]},
+				Columns: []*schema.Column{RunsColumns[3]},
 			},
 		},
 	}
@@ -79,4 +88,5 @@ var (
 )
 
 func init() {
+	RunsTable.ForeignKeys[0].RefTable = ReposTable
 }

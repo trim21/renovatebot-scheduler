@@ -4,6 +4,7 @@ package repo
 
 import (
 	"entgo.io/ent/dialect/sql"
+	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
@@ -81,6 +82,11 @@ func EnabledBy(v string) predicate.Repo {
 // EnabledAt applies equality check predicate on the "enabled_at" field. It's identical to EnabledAtEQ.
 func EnabledAt(v types.UnixTime) predicate.Repo {
 	return predicate.Repo(sql.FieldEQ(FieldEnabledAt, v))
+}
+
+// Enabled applies equality check predicate on the "enabled" field. It's identical to EnabledEQ.
+func Enabled(v bool) predicate.Repo {
+	return predicate.Repo(sql.FieldEQ(FieldEnabled, v))
 }
 
 // FullNameEQ applies the EQ predicate on the "full_name" field.
@@ -421,6 +427,39 @@ func EnabledAtLT(v types.UnixTime) predicate.Repo {
 // EnabledAtLTE applies the LTE predicate on the "enabled_at" field.
 func EnabledAtLTE(v types.UnixTime) predicate.Repo {
 	return predicate.Repo(sql.FieldLTE(FieldEnabledAt, v))
+}
+
+// EnabledEQ applies the EQ predicate on the "enabled" field.
+func EnabledEQ(v bool) predicate.Repo {
+	return predicate.Repo(sql.FieldEQ(FieldEnabled, v))
+}
+
+// EnabledNEQ applies the NEQ predicate on the "enabled" field.
+func EnabledNEQ(v bool) predicate.Repo {
+	return predicate.Repo(sql.FieldNEQ(FieldEnabled, v))
+}
+
+// HasRuns applies the HasEdge predicate on the "runs" edge.
+func HasRuns() predicate.Repo {
+	return predicate.Repo(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, RunsTable, RunsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasRunsWith applies the HasEdge predicate on the "runs" edge with a given conditions (other predicates).
+func HasRunsWith(preds ...predicate.Run) predicate.Repo {
+	return predicate.Repo(func(s *sql.Selector) {
+		step := newRunsStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
 }
 
 // And groups predicates with the AND operator between them.

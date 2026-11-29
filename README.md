@@ -8,7 +8,8 @@ webhooks, decides which events deserve a Renovate run, merges bursts of events p
 executes Renovate in its own container (or as a child process) with a bounded concurrency.
 
 It also provides a small web UI for signing in with Forgejo, enabling repositories (and registering
-their webhooks automatically), triggering runs, and browsing run history with logs.
+their webhooks automatically), triggering, disabling and deleting repositories, and browsing run
+history with logs.
 
 ## How it works
 
@@ -181,10 +182,13 @@ is created and removed after the run.
 
 ## Storage
 
-Everything lives in `DATA_DIR/renovate.db` (SQLite, WAL mode):
+Everything lives in `DATA_DIR/scheduler.db` (SQLite, WAL mode):
 
-- `repos` — enabled repositories with their webhook id, secret and who enabled them.
-- `runs` — one row per run: trigger, attempt, timings, exit code, error, and the captured log.
+- `repos` — repositories with their webhook id, secret and who enabled them. Disabling removes the
+  webhook and stops scheduling but keeps the row and its run history; deleting removes the row and
+  cascades to its runs.
+- `runs` — one row per run, referencing its repository: trigger, attempt, timings, exit code, error,
+  and the captured log.
 
 A run row is written when the run starts and updated when it finishes, so in-progress runs are
 visible in the UI; their log is flushed every 2 seconds and the detail page polls it in place, so

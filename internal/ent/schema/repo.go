@@ -2,6 +2,8 @@ package schema
 
 import (
 	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
+	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 
 	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
@@ -25,5 +27,15 @@ func (Repo) Fields() []ent.Field {
 		field.String("enabled_by"),
 		field.Time("enabled_at").
 			GoType(types.UnixTime{}),
+		field.Bool("enabled").
+			Default(true).
+			Comment("disabled repositories keep their run history"),
+	}
+}
+
+func (Repo) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("runs", Run.Type).
+			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }

@@ -3,6 +3,7 @@
 package ent
 
 import (
+	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/schema"
 )
@@ -11,6 +12,12 @@ import (
 // (default values, validators, hooks and policies) and stitches it
 // to their package variables.
 func init() {
+	repoFields := schema.Repo{}.Fields()
+	_ = repoFields
+	// repoDescEnabled is the schema descriptor for enabled field.
+	repoDescEnabled := repoFields[6].Descriptor()
+	// repo.DefaultEnabled holds the default value on creation for the enabled field.
+	repo.DefaultEnabled = repoDescEnabled.Default.(bool)
 	runFields := schema.Run{}.Fields()
 	_ = runFields
 	// runDescExitCode is the schema descriptor for exit_code field.

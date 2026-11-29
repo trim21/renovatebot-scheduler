@@ -4,6 +4,7 @@ package run
 
 import (
 	"entgo.io/ent/dialect/sql"
+	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
@@ -63,9 +64,9 @@ func IDContainsFold(id string) predicate.Run {
 	return predicate.Run(sql.FieldContainsFold(FieldID, id))
 }
 
-// Repo applies equality check predicate on the "repo" field. It's identical to RepoEQ.
-func Repo(v string) predicate.Run {
-	return predicate.Run(sql.FieldEQ(FieldRepo, v))
+// RepoID applies equality check predicate on the "repo_id" field. It's identical to RepoIDEQ.
+func RepoID(v int) predicate.Run {
+	return predicate.Run(sql.FieldEQ(FieldRepoID, v))
 }
 
 // Trigger applies equality check predicate on the "trigger" field. It's identical to TriggerEQ.
@@ -103,69 +104,24 @@ func Log(v []byte) predicate.Run {
 	return predicate.Run(sql.FieldEQ(FieldLog, v))
 }
 
-// RepoEQ applies the EQ predicate on the "repo" field.
-func RepoEQ(v string) predicate.Run {
-	return predicate.Run(sql.FieldEQ(FieldRepo, v))
+// RepoIDEQ applies the EQ predicate on the "repo_id" field.
+func RepoIDEQ(v int) predicate.Run {
+	return predicate.Run(sql.FieldEQ(FieldRepoID, v))
 }
 
-// RepoNEQ applies the NEQ predicate on the "repo" field.
-func RepoNEQ(v string) predicate.Run {
-	return predicate.Run(sql.FieldNEQ(FieldRepo, v))
+// RepoIDNEQ applies the NEQ predicate on the "repo_id" field.
+func RepoIDNEQ(v int) predicate.Run {
+	return predicate.Run(sql.FieldNEQ(FieldRepoID, v))
 }
 
-// RepoIn applies the In predicate on the "repo" field.
-func RepoIn(vs ...string) predicate.Run {
-	return predicate.Run(sql.FieldIn(FieldRepo, vs...))
+// RepoIDIn applies the In predicate on the "repo_id" field.
+func RepoIDIn(vs ...int) predicate.Run {
+	return predicate.Run(sql.FieldIn(FieldRepoID, vs...))
 }
 
-// RepoNotIn applies the NotIn predicate on the "repo" field.
-func RepoNotIn(vs ...string) predicate.Run {
-	return predicate.Run(sql.FieldNotIn(FieldRepo, vs...))
-}
-
-// RepoGT applies the GT predicate on the "repo" field.
-func RepoGT(v string) predicate.Run {
-	return predicate.Run(sql.FieldGT(FieldRepo, v))
-}
-
-// RepoGTE applies the GTE predicate on the "repo" field.
-func RepoGTE(v string) predicate.Run {
-	return predicate.Run(sql.FieldGTE(FieldRepo, v))
-}
-
-// RepoLT applies the LT predicate on the "repo" field.
-func RepoLT(v string) predicate.Run {
-	return predicate.Run(sql.FieldLT(FieldRepo, v))
-}
-
-// RepoLTE applies the LTE predicate on the "repo" field.
-func RepoLTE(v string) predicate.Run {
-	return predicate.Run(sql.FieldLTE(FieldRepo, v))
-}
-
-// RepoContains applies the Contains predicate on the "repo" field.
-func RepoContains(v string) predicate.Run {
-	return predicate.Run(sql.FieldContains(FieldRepo, v))
-}
-
-// RepoHasPrefix applies the HasPrefix predicate on the "repo" field.
-func RepoHasPrefix(v string) predicate.Run {
-	return predicate.Run(sql.FieldHasPrefix(FieldRepo, v))
-}
-
-// RepoHasSuffix applies the HasSuffix predicate on the "repo" field.
-func RepoHasSuffix(v string) predicate.Run {
-	return predicate.Run(sql.FieldHasSuffix(FieldRepo, v))
-}
-
-// RepoEqualFold applies the EqualFold predicate on the "repo" field.
-func RepoEqualFold(v string) predicate.Run {
-	return predicate.Run(sql.FieldEqualFold(FieldRepo, v))
-}
-
-// RepoContainsFold applies the ContainsFold predicate on the "repo" field.
-func RepoContainsFold(v string) predicate.Run {
-	return predicate.Run(sql.FieldContainsFold(FieldRepo, v))
+// RepoIDNotIn applies the NotIn predicate on the "repo_id" field.
+func RepoIDNotIn(vs ...int) predicate.Run {
+	return predicate.Run(sql.FieldNotIn(FieldRepoID, vs...))
 }
 
 // TriggerEQ applies the EQ predicate on the "trigger" field.
@@ -516,6 +472,29 @@ func LogIsNil() predicate.Run {
 // LogNotNil applies the NotNil predicate on the "log" field.
 func LogNotNil() predicate.Run {
 	return predicate.Run(sql.FieldNotNull(FieldLog))
+}
+
+// HasRepo applies the HasEdge predicate on the "repo" edge.
+func HasRepo() predicate.Run {
+	return predicate.Run(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, RepoTable, RepoColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasRepoWith applies the HasEdge predicate on the "repo" edge with a given conditions (other predicates).
+func HasRepoWith(preds ...predicate.Repo) predicate.Run {
+	return predicate.Run(func(s *sql.Selector) {
+		step := newRepoStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
 }
 
 // And groups predicates with the AND operator between them.

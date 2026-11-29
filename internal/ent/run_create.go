@@ -9,6 +9,7 @@ import (
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
@@ -20,9 +21,9 @@ type RunCreate struct {
 	hooks    []Hook
 }
 
-// SetRepo sets the "repo" field.
-func (_c *RunCreate) SetRepo(v string) *RunCreate {
-	_c.mutation.SetRepo(v)
+// SetRepoID sets the "repo_id" field.
+func (_c *RunCreate) SetRepoID(v int) *RunCreate {
+	_c.mutation.SetRepoID(v)
 	return _c
 }
 
@@ -98,6 +99,11 @@ func (_c *RunCreate) SetID(v string) *RunCreate {
 	return _c
 }
 
+// SetRepo sets the "repo" edge to the Repo entity.
+func (_c *RunCreate) SetRepo(v *Repo) *RunCreate {
+	return _c.SetRepoID(v.ID)
+}
+
 // Mutation returns the RunMutation object of the builder.
 func (_c *RunCreate) Mutation() *RunMutation {
 	return _c.mutation
@@ -145,8 +151,8 @@ func (_c *RunCreate) defaults() {
 
 // check runs all checks and user-defined validators on the builder.
 func (_c *RunCreate) check() error {
-	if _, ok := _c.mutation.Repo(); !ok {
-		return &ValidationError{Name: "repo", err: errors.New(`ent: missing required field "Run.repo"`)}
+	if _, ok := _c.mutation.RepoID(); !ok {
+		return &ValidationError{Name: "repo_id", err: errors.New(`ent: missing required field "Run.repo_id"`)}
 	}
 	if _, ok := _c.mutation.Trigger(); !ok {
 		return &ValidationError{Name: "trigger", err: errors.New(`ent: missing required field "Run.trigger"`)}
@@ -162,6 +168,9 @@ func (_c *RunCreate) check() error {
 	}
 	if _, ok := _c.mutation.Error(); !ok {
 		return &ValidationError{Name: "error", err: errors.New(`ent: missing required field "Run.error"`)}
+	}
+	if len(_c.mutation.RepoIDs()) == 0 {
+		return &ValidationError{Name: "repo", err: errors.New(`ent: missing required edge "Run.repo"`)}
 	}
 	return nil
 }
@@ -198,10 +207,6 @@ func (_c *RunCreate) createSpec() (*Run, *sqlgraph.CreateSpec) {
 		_node.ID = id
 		_spec.ID.Value = id
 	}
-	if value, ok := _c.mutation.Repo(); ok {
-		_spec.SetField(run.FieldRepo, field.TypeString, value)
-		_node.Repo = value
-	}
 	if value, ok := _c.mutation.Trigger(); ok {
 		_spec.SetField(run.FieldTrigger, field.TypeString, value)
 		_node.Trigger = value
@@ -229,6 +234,23 @@ func (_c *RunCreate) createSpec() (*Run, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Log(); ok {
 		_spec.SetField(run.FieldLog, field.TypeBytes, value)
 		_node.Log = value
+	}
+	if nodes := _c.mutation.RepoIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   run.RepoTable,
+			Columns: []string{run.RepoColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(repo.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.RepoID = nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec
 }

@@ -108,10 +108,6 @@ func TestSchedulerRetriesFailedRun(t *testing.T) {
 	if !waitFor(t, time.Second, func() bool { return scheduler.Status("owner/repo").State == WorkerStateIdle }) {
 		t.Fatal("scheduler did not become idle")
 	}
-	status := scheduler.Status("owner/repo")
-	if status.LastExit != 0 || status.LastError != "" {
-		t.Fatalf("unexpected status after successful retry: %+v", status)
-	}
 }
 
 func TestSchedulerStopRejectsNewWork(t *testing.T) {

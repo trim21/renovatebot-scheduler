@@ -4,6 +4,7 @@ package run
 
 import (
 	"entgo.io/ent/dialect/sql"
+	"entgo.io/ent/dialect/sql/sqlgraph"
 )
 
 const (
@@ -11,8 +12,8 @@ const (
 	Label = "run"
 	// FieldID holds the string denoting the id field in the database.
 	FieldID = "id"
-	// FieldRepo holds the string denoting the repo field in the database.
-	FieldRepo = "repo"
+	// FieldRepoID holds the string denoting the repo_id field in the database.
+	FieldRepoID = "repo_id"
 	// FieldTrigger holds the string denoting the trigger field in the database.
 	FieldTrigger = "trigger"
 	// FieldAttempt holds the string denoting the attempt field in the database.
@@ -27,14 +28,23 @@ const (
 	FieldError = "error"
 	// FieldLog holds the string denoting the log field in the database.
 	FieldLog = "log"
+	// EdgeRepo holds the string denoting the repo edge name in mutations.
+	EdgeRepo = "repo"
 	// Table holds the table name of the run in the database.
 	Table = "runs"
+	// RepoTable is the table that holds the repo relation/edge.
+	RepoTable = "runs"
+	// RepoInverseTable is the table name for the Repo entity.
+	// It exists in this package in order to avoid circular dependency with the "repo" package.
+	RepoInverseTable = "repos"
+	// RepoColumn is the table column denoting the repo relation/edge.
+	RepoColumn = "repo_id"
 )
 
 // Columns holds all SQL columns for run fields.
 var Columns = []string{
 	FieldID,
-	FieldRepo,
+	FieldRepoID,
 	FieldTrigger,
 	FieldAttempt,
 	FieldStartedAt,
@@ -69,9 +79,9 @@ func ByID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldID, opts...).ToFunc()
 }
 
-// ByRepo orders the results by the repo field.
-func ByRepo(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldRepo, opts...).ToFunc()
+// ByRepoID orders the results by the repo_id field.
+func ByRepoID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRepoID, opts...).ToFunc()
 }
 
 // ByTrigger orders the results by the trigger field.
@@ -102,4 +112,18 @@ func ByExitCode(opts ...sql.OrderTermOption) OrderOption {
 // ByError orders the results by the error field.
 func ByError(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldError, opts...).ToFunc()
+}
+
+// ByRepoField orders the results by repo field.
+func ByRepoField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newRepoStep(), sql.OrderByField(field, opts...))
+	}
+}
+func newRepoStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(RepoInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, true, RepoTable, RepoColumn),
+	)
 }

@@ -1,11 +1,25 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 )
+
+func putRepo(t *testing.T, store *Store, fullName string) {
+	t.Helper()
+	if err := store.Put(&TrackedRepo{
+		FullName:      fullName,
+		DefaultBranch: "main",
+		HookID:        1,
+		HookToken:     "token-" + fullName,
+		EnabledAt:     time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestStoreRepositories(t *testing.T) {
 	dir := t.TempDir()
@@ -79,6 +93,8 @@ func TestStoreRunsForRepo(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	base := time.Now().UTC().Truncate(time.Second)
+	putRepo(t, store, "owner/a")
+	putRepo(t, store, "owner/b")
 	runs := []struct {
 		id   string
 		repo string
@@ -124,6 +140,7 @@ func TestStoreRuns(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	base := time.Now().UTC().Truncate(time.Second)
+	putRepo(t, store, "owner/repo")
 	for i := 0; i < 5; i++ {
 		if err := recordRun(store, RunRecord{
 			ID:         fmt.Sprintf("run-%d", i),
@@ -170,6 +187,119 @@ func TestStoreRuns(t *testing.T) {
 	}
 }
 
+func TestStoreReposWithLastRun(t *testing.T) {
+	dir := t.TempDir()
+	store, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+
+	base := time.Now().UTC().Truncate(time.Second)
+	for _, name := range []string{"owner/a", "owner/b", "owner/c"} {
+		putRepo(t, store, name)
+	}
+	for _, item := range []struct {
+		id       string
+		repo     string
+		finished time.Time
+	}{
+		{"run-1", "owner/a", base.Add(time.Minute)},
+		{"run-2", "owner/a", base.Add(time.Hour + time.Minute)},
+		{"run-3", "owner/b", base.Add(2*time.Hour + time.Minute)},
+	} {
+		if err := recordRun(store, RunRecord{
+			ID:         item.id,
+			Repo:       item.repo,
+			StartedAt:  item.finished.Add(-time.Minute),
+			FinishedAt: item.finished,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// An unfinished run must not replace the last completed one.
+	if err := store.StartRun(RunRecord{
+		ID:        "run-live",
+		Repo:      "owner/a",
+		StartedAt: base.Add(3 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.ReposWithLastRun(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("expected three repositories, got %+v", got)
+	}
+	want := map[string]time.Time{
+		"owner/a": base.Add(time.Hour + time.Minute),
+		"owner/b": base.Add(2*time.Hour + time.Minute),
+	}
+	for i, name := range []string{"owner/a", "owner/b", "owner/c"} {
+		if got[i].FullName != name || got[i].DefaultBranch != "main" {
+			t.Fatalf("unexpected row %d: %+v", i, got[i])
+		}
+		if !got[i].LastRun.Time().Equal(want[name]) {
+			t.Fatalf("unexpected last run for %s: %v", name, got[i].LastRun)
+		}
+	}
+}
+
+func TestStoreDisableKeepsRunsAndDeleteCascades(t *testing.T) {
+	dir := t.TempDir()
+	store, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+
+	putRepo(t, store, "owner/repo")
+	base := time.Now().UTC().Truncate(time.Second)
+	if err := recordRun(store, RunRecord{
+		ID:         "run-1",
+		Repo:       "owner/repo",
+		StartedAt:  base,
+		FinishedAt: base.Add(time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.Disable("owner/repo"); err != nil {
+		t.Fatal(err)
+	}
+	if repos := store.List(); len(repos) != 0 {
+		t.Fatalf("disabled repository is still listed: %+v", repos)
+	}
+	if _, ok := store.Get("owner/repo"); ok {
+		t.Fatal("disabled repository is still returned by Get")
+	}
+	runs, err := store.RunsForRepo("owner/repo", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 {
+		t.Fatalf("disabling dropped the run history: %+v", runs)
+	}
+
+	putRepo(t, store, "owner/repo")
+	if repos := store.List(); len(repos) != 1 {
+		t.Fatalf("re-enabled repository is not listed: %+v", repos)
+	}
+
+	if err := store.Delete("owner/repo"); err != nil {
+		t.Fatal(err)
+	}
+	runs, err = store.RunsForRepo("owner/repo", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 0 {
+		t.Fatalf("deleting the repository kept its runs: %+v", runs)
+	}
+}
+
 func recordRun(store *Store, record RunRecord) error {
 	if err := store.StartRun(record); err != nil {
 		return err
@@ -186,6 +316,7 @@ func TestStoreRunningRun(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	start := time.Now().UTC().Truncate(time.Second)
+	putRepo(t, store, "owner/repo")
 	if err := store.StartRun(RunRecord{
 		ID:        "run-live",
 		Repo:      "owner/repo",
@@ -266,6 +397,7 @@ func TestStoreRunOrderIgnoresTimeZone(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	base := time.Now().UTC().Truncate(time.Second)
+	putRepo(t, store, "owner/repo")
 	jst := time.FixedZone("JST", 9*3600)
 	est := time.FixedZone("EST", -5*3600)
 	runs := []struct {

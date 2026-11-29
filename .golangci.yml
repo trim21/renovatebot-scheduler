@@ -1,0 +1,10 @@
+version: "2"
+
+linters:
+  exclusions:
+    rules:
+      # Ignoring the error of a deferred call is idiomatic; errcheck has no
+      # dedicated switch for it (kisielk/errcheck#77), so exclude those lines.
+      - linters:
+          - errcheck
+        source: '^\s*defer '

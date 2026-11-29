@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
@@ -119,9 +120,59 @@ func (_u *RepoUpdate) SetNillableEnabledAt(v *types.UnixTime) *RepoUpdate {
 	return _u
 }
 
+// SetEnabled sets the "enabled" field.
+func (_u *RepoUpdate) SetEnabled(v bool) *RepoUpdate {
+	_u.mutation.SetEnabled(v)
+	return _u
+}
+
+// SetNillableEnabled sets the "enabled" field if the given value is not nil.
+func (_u *RepoUpdate) SetNillableEnabled(v *bool) *RepoUpdate {
+	if v != nil {
+		_u.SetEnabled(*v)
+	}
+	return _u
+}
+
+// AddRunIDs adds the "runs" edge to the Run entity by IDs.
+func (_u *RepoUpdate) AddRunIDs(ids ...string) *RepoUpdate {
+	_u.mutation.AddRunIDs(ids...)
+	return _u
+}
+
+// AddRuns adds the "runs" edges to the Run entity.
+func (_u *RepoUpdate) AddRuns(v ...*Run) *RepoUpdate {
+	ids := make([]string, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddRunIDs(ids...)
+}
+
 // Mutation returns the RepoMutation object of the builder.
 func (_u *RepoUpdate) Mutation() *RepoMutation {
 	return _u.mutation
+}
+
+// ClearRuns clears all "runs" edges to the Run entity.
+func (_u *RepoUpdate) ClearRuns() *RepoUpdate {
+	_u.mutation.ClearRuns()
+	return _u
+}
+
+// RemoveRunIDs removes the "runs" edge to Run entities by IDs.
+func (_u *RepoUpdate) RemoveRunIDs(ids ...string) *RepoUpdate {
+	_u.mutation.RemoveRunIDs(ids...)
+	return _u
+}
+
+// RemoveRuns removes "runs" edges to Run entities.
+func (_u *RepoUpdate) RemoveRuns(v ...*Run) *RepoUpdate {
+	ids := make([]string, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveRunIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -180,6 +231,54 @@ func (_u *RepoUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.EnabledAt(); ok {
 		_spec.SetField(repo.FieldEnabledAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.Enabled(); ok {
+		_spec.SetField(repo.FieldEnabled, field.TypeBool, value)
+	}
+	if _u.mutation.RunsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   repo.RunsTable,
+			Columns: []string{repo.RunsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(run.FieldID, field.TypeString),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedRunsIDs(); len(nodes) > 0 && !_u.mutation.RunsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   repo.RunsTable,
+			Columns: []string{repo.RunsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(run.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RunsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   repo.RunsTable,
+			Columns: []string{repo.RunsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(run.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -292,9 +391,59 @@ func (_u *RepoUpdateOne) SetNillableEnabledAt(v *types.UnixTime) *RepoUpdateOne 
 	return _u
 }
 
+// SetEnabled sets the "enabled" field.
+func (_u *RepoUpdateOne) SetEnabled(v bool) *RepoUpdateOne {
+	_u.mutation.SetEnabled(v)
+	return _u
+}
+
+// SetNillableEnabled sets the "enabled" field if the given value is not nil.
+func (_u *RepoUpdateOne) SetNillableEnabled(v *bool) *RepoUpdateOne {
+	if v != nil {
+		_u.SetEnabled(*v)
+	}
+	return _u
+}
+
+// AddRunIDs adds the "runs" edge to the Run entity by IDs.
+func (_u *RepoUpdateOne) AddRunIDs(ids ...string) *RepoUpdateOne {
+	_u.mutation.AddRunIDs(ids...)
+	return _u
+}
+
+// AddRuns adds the "runs" edges to the Run entity.
+func (_u *RepoUpdateOne) AddRuns(v ...*Run) *RepoUpdateOne {
+	ids := make([]string, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddRunIDs(ids...)
+}
+
 // Mutation returns the RepoMutation object of the builder.
 func (_u *RepoUpdateOne) Mutation() *RepoMutation {
 	return _u.mutation
+}
+
+// ClearRuns clears all "runs" edges to the Run entity.
+func (_u *RepoUpdateOne) ClearRuns() *RepoUpdateOne {
+	_u.mutation.ClearRuns()
+	return _u
+}
+
+// RemoveRunIDs removes the "runs" edge to Run entities by IDs.
+func (_u *RepoUpdateOne) RemoveRunIDs(ids ...string) *RepoUpdateOne {
+	_u.mutation.RemoveRunIDs(ids...)
+	return _u
+}
+
+// RemoveRuns removes "runs" edges to Run entities.
+func (_u *RepoUpdateOne) RemoveRuns(v ...*Run) *RepoUpdateOne {
+	ids := make([]string, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveRunIDs(ids...)
 }
 
 // Where appends a list predicates to the RepoUpdate builder.
@@ -383,6 +532,54 @@ func (_u *RepoUpdateOne) sqlSave(ctx context.Context) (_node *Repo, err error) {
 	}
 	if value, ok := _u.mutation.EnabledAt(); ok {
 		_spec.SetField(repo.FieldEnabledAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.Enabled(); ok {
+		_spec.SetField(repo.FieldEnabled, field.TypeBool, value)
+	}
+	if _u.mutation.RunsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   repo.RunsTable,
+			Columns: []string{repo.RunsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(run.FieldID, field.TypeString),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedRunsIDs(); len(nodes) > 0 && !_u.mutation.RunsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   repo.RunsTable,
+			Columns: []string{repo.RunsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(run.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RunsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   repo.RunsTable,
+			Columns: []string{repo.RunsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(run.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_node = &Repo{config: _u.config}
 	_spec.Assign = _node.assignValues

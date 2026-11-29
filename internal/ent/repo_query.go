@@ -4,6 +4,7 @@ package ent
 
 import (
 	"context"
+	"database/sql/driver"
 	"fmt"
 	"math"
 
@@ -13,6 +14,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 )
 
 // RepoQuery is the builder for querying Repo entities.
@@ -22,6 +24,7 @@ type RepoQuery struct {
 	order      []repo.OrderOption
 	inters     []Interceptor
 	predicates []predicate.Repo
+	withRuns   *RunQuery
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -56,6 +59,28 @@ func (_q *RepoQuery) Unique(unique bool) *RepoQuery {
 func (_q *RepoQuery) Order(o ...repo.OrderOption) *RepoQuery {
 	_q.order = append(_q.order, o...)
 	return _q
+}
+
+// QueryRuns chains the current query on the "runs" edge.
+func (_q *RepoQuery) QueryRuns() *RunQuery {
+	query := (&RunClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(repo.Table, repo.FieldID, selector),
+			sqlgraph.To(run.Table, run.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, repo.RunsTable, repo.RunsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
 }
 
 // First returns the first Repo entity from the query.
@@ -250,10 +275,22 @@ func (_q *RepoQuery) Clone() *RepoQuery {
 		order:      append([]repo.OrderOption{}, _q.order...),
 		inters:     append([]Interceptor{}, _q.inters...),
 		predicates: append([]predicate.Repo{}, _q.predicates...),
+		withRuns:   _q.withRuns.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
 	}
+}
+
+// WithRuns tells the query-builder to eager-load the nodes that are connected to
+// the "runs" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *RepoQuery) WithRuns(opts ...func(*RunQuery)) *RepoQuery {
+	query := (&RunClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withRuns = query
+	return _q
 }
 
 // GroupBy is used to group vertices by one or more fields/columns.
@@ -332,8 +369,11 @@ func (_q *RepoQuery) prepareQuery(ctx context.Context) error {
 
 func (_q *RepoQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Repo, error) {
 	var (
-		nodes = []*Repo{}
-		_spec = _q.querySpec()
+		nodes       = []*Repo{}
+		_spec       = _q.querySpec()
+		loadedTypes = [1]bool{
+			_q.withRuns != nil,
+		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
 		return (*Repo).scanValues(nil, columns)
@@ -341,6 +381,7 @@ func (_q *RepoQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Repo, e
 	_spec.Assign = func(columns []string, values []any) error {
 		node := &Repo{config: _q.config}
 		nodes = append(nodes, node)
+		node.Edges.loadedTypes = loadedTypes
 		return node.assignValues(columns, values)
 	}
 	for i := range hooks {
@@ -352,7 +393,45 @@ func (_q *RepoQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Repo, e
 	if len(nodes) == 0 {
 		return nodes, nil
 	}
+	if query := _q.withRuns; query != nil {
+		if err := _q.loadRuns(ctx, query, nodes,
+			func(n *Repo) { n.Edges.Runs = []*Run{} },
+			func(n *Repo, e *Run) { n.Edges.Runs = append(n.Edges.Runs, e) }); err != nil {
+			return nil, err
+		}
+	}
 	return nodes, nil
+}
+
+func (_q *RepoQuery) loadRuns(ctx context.Context, query *RunQuery, nodes []*Repo, init func(*Repo), assign func(*Repo, *Run)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[int]*Repo)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(run.FieldRepoID)
+	}
+	query.Where(predicate.Run(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(repo.RunsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.RepoID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "repo_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
 }
 
 func (_q *RepoQuery) sqlCount(ctx context.Context) (int, error) {

@@ -48,6 +48,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Post("/logout", s.auth.handleLogout)
 	mux.Post("/repos/enable", s.handleEnable)
 	mux.Post("/repos/disable", s.handleDisable)
+	mux.Post("/repos/delete", s.handleDelete)
 	mux.Post("/repos/run", s.handleRun)
 	mux.Get("/runs", s.handleRuns)
 	mux.Get("/runs/{id}", s.handleRunDetail)
@@ -78,6 +79,7 @@ type repoRow struct {
 	FullName      string
 	DefaultBranch string
 	Status        RepoStatus
+	LastRun       time.Time
 }
 
 type pageData struct {
@@ -127,11 +129,16 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := pageData{Login: sess.Login, CSRF: sess.CSRF}
-	for _, repo := range s.store.List() {
+	repos, err := s.store.ReposWithLastRun(r.Context())
+	if err != nil {
+		logger.Error().Err(err).Msg("load repositories with their last run")
+	}
+	for _, repo := range repos {
 		data.Enabled = append(data.Enabled, repoRow{
 			FullName:      repo.FullName,
 			DefaultBranch: repo.DefaultBranch,
 			Status:        s.sched.Status(repo.FullName),
+			LastRun:       repo.LastRun.Time(),
 		})
 	}
 	sort.Slice(data.Enabled, func(i, j int) bool { return data.Enabled[i].FullName < data.Enabled[j].FullName })
@@ -334,20 +341,50 @@ func (s *Server) handleDisable(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
-	if token, err := sess.accessToken(ctx, s.auth); err == nil {
-		if err := s.forgejo.DeleteHook(ctx, token, fullName, repo.HookID); err != nil {
-			logger.Warn().Err(err).Str("repo", fullName).Int64("hook", repo.HookID).Msg("delete webhook")
-		}
-	} else {
-		logger.Warn().Err(err).Str("repo", fullName).Msg("cannot delete webhook, no valid token")
+	s.deleteHook(ctx, sess, repo)
+
+	if err := s.store.Disable(fullName); err != nil {
+		writeError(w, http.StatusInternalServerError, "disable repository: "+err.Error())
+		return
 	}
+	logger.Info().Str("repo", fullName).Str("by", sess.Login).Msg("repository disabled")
+	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
+	sess, ok := s.formSession(w, r)
+	if !ok {
+		return
+	}
+	fullName := strings.TrimSpace(r.PostFormValue("repo"))
+	repo, tracked := s.store.Get(fullName)
+	if !tracked {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+
+	s.deleteHook(ctx, sess, repo)
 
 	if err := s.store.Delete(fullName); err != nil {
 		writeError(w, http.StatusInternalServerError, "delete repository: "+err.Error())
 		return
 	}
-	logger.Info().Str("repo", fullName).Str("by", sess.Login).Msg("repository disabled")
+	logger.Info().Str("repo", fullName).Str("by", sess.Login).Msg("repository deleted")
 	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+// deleteHook removes the webhook this service installed for repo.
+func (s *Server) deleteHook(ctx context.Context, sess *Session, repo *TrackedRepo) {
+	if token, err := sess.accessToken(ctx, s.auth); err == nil {
+		if err := s.forgejo.DeleteHook(ctx, token, repo.FullName, repo.HookID); err != nil {
+			logger.Warn().Err(err).Str("repo", repo.FullName).Int64("hook", repo.HookID).Msg("delete webhook")
+		}
+	} else {
+		logger.Warn().Err(err).Str("repo", repo.FullName).Msg("cannot delete webhook, no valid token")
+	}
 }
 
 func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {

@@ -28,8 +28,31 @@ type Repo struct {
 	// EnabledBy holds the value of the "enabled_by" field.
 	EnabledBy string `json:"enabled_by,omitempty"`
 	// EnabledAt holds the value of the "enabled_at" field.
-	EnabledAt    types.UnixTime `json:"enabled_at,omitempty"`
+	EnabledAt types.UnixTime `json:"enabled_at,omitempty"`
+	// disabled repositories keep their run history
+	Enabled bool `json:"enabled,omitempty"`
+	// Edges holds the relations/edges for other nodes in the graph.
+	// The values are being populated by the RepoQuery when eager-loading is set.
+	Edges        RepoEdges `json:"edges"`
 	selectValues sql.SelectValues
+}
+
+// RepoEdges holds the relations/edges for other nodes in the graph.
+type RepoEdges struct {
+	// Runs holds the value of the runs edge.
+	Runs []*Run `json:"runs,omitempty"`
+	// loadedTypes holds the information for reporting if a
+	// type was loaded (or requested) in eager-loading or not.
+	loadedTypes [1]bool
+}
+
+// RunsOrErr returns the Runs value or an error if the edge
+// was not loaded in eager-loading.
+func (e RepoEdges) RunsOrErr() ([]*Run, error) {
+	if e.loadedTypes[0] {
+		return e.Runs, nil
+	}
+	return nil, &NotLoadedError{edge: "runs"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -37,6 +60,8 @@ func (*Repo) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case repo.FieldEnabled:
+			values[i] = new(sql.NullBool)
 		case repo.FieldID, repo.FieldHookID:
 			values[i] = new(sql.NullInt64)
 		case repo.FieldFullName, repo.FieldDefaultBranch, repo.FieldHookToken, repo.FieldEnabledBy:
@@ -100,6 +125,12 @@ func (_m *Repo) assignValues(columns []string, values []any) error {
 			} else if value != nil {
 				_m.EnabledAt = *value
 			}
+		case repo.FieldEnabled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field enabled", values[i])
+			} else if value.Valid {
+				_m.Enabled = value.Bool
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -111,6 +142,11 @@ func (_m *Repo) assignValues(columns []string, values []any) error {
 // This includes values selected through modifiers, order, etc.
 func (_m *Repo) Value(name string) (ent.Value, error) {
 	return _m.selectValues.Get(name)
+}
+
+// QueryRuns queries the "runs" edge of the Repo entity.
+func (_m *Repo) QueryRuns() *RunQuery {
+	return NewRepoClient(_m.config).QueryRuns(_m)
 }
 
 // Update returns a builder for updating this Repo.
@@ -153,6 +189,9 @@ func (_m *Repo) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("enabled_at=")
 	builder.WriteString(fmt.Sprintf("%v", _m.EnabledAt))
+	builder.WriteString(", ")
+	builder.WriteString("enabled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Enabled))
 	builder.WriteByte(')')
 	return builder.String()
 }

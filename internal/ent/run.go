@@ -8,6 +8,7 @@ import (
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
@@ -18,8 +19,8 @@ type Run struct {
 	// ID of the ent.
 	// run id
 	ID string `json:"id,omitempty"`
-	// Repo holds the value of the "repo" field.
-	Repo string `json:"repo,omitempty"`
+	// RepoID holds the value of the "repo_id" field.
+	RepoID int `json:"repo_id,omitempty"`
 	// Trigger holds the value of the "trigger" field.
 	Trigger string `json:"trigger,omitempty"`
 	// Attempt holds the value of the "attempt" field.
@@ -33,8 +34,31 @@ type Run struct {
 	// Error holds the value of the "error" field.
 	Error string `json:"error,omitempty"`
 	// captured stdout and stderr of the run
-	Log          []byte `json:"log,omitempty"`
+	Log []byte `json:"log,omitempty"`
+	// Edges holds the relations/edges for other nodes in the graph.
+	// The values are being populated by the RunQuery when eager-loading is set.
+	Edges        RunEdges `json:"edges"`
 	selectValues sql.SelectValues
+}
+
+// RunEdges holds the relations/edges for other nodes in the graph.
+type RunEdges struct {
+	// Repo holds the value of the repo edge.
+	Repo *Repo `json:"repo,omitempty"`
+	// loadedTypes holds the information for reporting if a
+	// type was loaded (or requested) in eager-loading or not.
+	loadedTypes [1]bool
+}
+
+// RepoOrErr returns the Repo value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e RunEdges) RepoOrErr() (*Repo, error) {
+	if e.Repo != nil {
+		return e.Repo, nil
+	} else if e.loadedTypes[0] {
+		return nil, &NotFoundError{label: repo.Label}
+	}
+	return nil, &NotLoadedError{edge: "repo"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -44,9 +68,9 @@ func (*Run) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case run.FieldLog:
 			values[i] = new([]byte)
-		case run.FieldAttempt, run.FieldExitCode:
+		case run.FieldRepoID, run.FieldAttempt, run.FieldExitCode:
 			values[i] = new(sql.NullInt64)
-		case run.FieldID, run.FieldRepo, run.FieldTrigger, run.FieldError:
+		case run.FieldID, run.FieldTrigger, run.FieldError:
 			values[i] = new(sql.NullString)
 		case run.FieldStartedAt, run.FieldFinishedAt:
 			values[i] = new(types.UnixTime)
@@ -71,11 +95,11 @@ func (_m *Run) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.ID = value.String
 			}
-		case run.FieldRepo:
-			if value, ok := values[i].(*sql.NullString); !ok {
-				return fmt.Errorf("unexpected type %T for field repo", values[i])
+		case run.FieldRepoID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field repo_id", values[i])
 			} else if value.Valid {
-				_m.Repo = value.String
+				_m.RepoID = int(value.Int64)
 			}
 		case run.FieldTrigger:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -132,6 +156,11 @@ func (_m *Run) Value(name string) (ent.Value, error) {
 	return _m.selectValues.Get(name)
 }
 
+// QueryRepo queries the "repo" edge of the Run entity.
+func (_m *Run) QueryRepo() *RepoQuery {
+	return NewRunClient(_m.config).QueryRepo(_m)
+}
+
 // Update returns a builder for updating this Run.
 // Note that you need to call Run.Unwrap() before calling this method if this Run
 // was returned from a transaction, and the transaction was committed or rolled back.
@@ -155,8 +184,8 @@ func (_m *Run) String() string {
 	var builder strings.Builder
 	builder.WriteString("Run(")
 	builder.WriteString(fmt.Sprintf("id=%v, ", _m.ID))
-	builder.WriteString("repo=")
-	builder.WriteString(_m.Repo)
+	builder.WriteString("repo_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.RepoID))
 	builder.WriteString(", ")
 	builder.WriteString("trigger=")
 	builder.WriteString(_m.Trigger)

@@ -13,6 +13,7 @@ import (
 
 	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
+	"github.com/jmoiron/sqlx"
 	_ "modernc.org/sqlite"
 
 	"github.com/trim21/renovatebot-scheduler/internal/ent"
@@ -64,6 +65,7 @@ func (r RunRecord) Success() bool {
 // instead of by instant.
 type Store struct {
 	client *ent.Client
+	db     *sqlx.DB
 }
 
 func OpenStore(dir string) (*Store, error) {
@@ -71,7 +73,7 @@ func OpenStore(dir string) (*Store, error) {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
 
-	dsn := "file:" + filepath.Join(dir, "renovate.db") +
+	dsn := "file:" + filepath.Join(dir, "scheduler.db") +
 		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -84,7 +86,7 @@ func OpenStore(dir string) (*Store, error) {
 		return nil, fmt.Errorf("migrate schema: %w", err)
 	}
 
-	return &Store{client: client}, nil
+	return &Store{client: client, db: sqlx.NewDb(db, "sqlite")}, nil
 }
 
 func (s *Store) Close() error {
@@ -92,7 +94,10 @@ func (s *Store) Close() error {
 }
 
 func (s *Store) List() []*TrackedRepo {
-	rows, err := s.client.Repo.Query().Order(ent.Asc(repo.FieldFullName)).All(context.Background())
+	rows, err := s.client.Repo.Query().
+		Where(repo.EnabledEQ(true)).
+		Order(ent.Asc(repo.FieldFullName)).
+		All(context.Background())
 	if err != nil {
 		logger.Error().Err(err).Msg("list repositories")
 		return nil
@@ -105,7 +110,9 @@ func (s *Store) List() []*TrackedRepo {
 }
 
 func (s *Store) Get(fullName string) (*TrackedRepo, bool) {
-	row, err := s.client.Repo.Query().Where(repo.FullNameEQ(fullName)).Only(context.Background())
+	row, err := s.client.Repo.Query().
+		Where(repo.FullNameEQ(fullName), repo.EnabledEQ(true)).
+		Only(context.Background())
 	if err != nil {
 		if !ent.IsNotFound(err) {
 			logger.Error().Err(err).Str("repo", fullName).Msg("get repository")
@@ -116,7 +123,9 @@ func (s *Store) Get(fullName string) (*TrackedRepo, bool) {
 }
 
 func (s *Store) GetByToken(token string) (*TrackedRepo, bool) {
-	row, err := s.client.Repo.Query().Where(repo.HookTokenEQ(token)).Only(context.Background())
+	row, err := s.client.Repo.Query().
+		Where(repo.HookTokenEQ(token), repo.EnabledEQ(true)).
+		Only(context.Background())
 	if err != nil {
 		if !ent.IsNotFound(err) {
 			logger.Error().Err(err).Msg("get repository by hook token")
@@ -140,6 +149,7 @@ func (s *Store) Put(t *TrackedRepo) error {
 			SetHookToken(t.HookToken).
 			SetEnabledBy(t.EnabledBy).
 			SetEnabledAt(types.UnixTime(t.EnabledAt)).
+			SetEnabled(true).
 			Exec(ctx)
 	}
 	_, err = s.client.Repo.Create().
@@ -156,6 +166,15 @@ func (s *Store) Put(t *TrackedRepo) error {
 	return nil
 }
 
+// Disable stops scheduling a repository while keeping its run history.
+func (s *Store) Disable(fullName string) error {
+	return s.client.Repo.Update().
+		Where(repo.FullNameEQ(fullName)).
+		SetEnabled(false).
+		Exec(context.Background())
+}
+
+// Delete removes a repository together with its run history.
 func (s *Store) Delete(fullName string) error {
 	_, err := s.client.Repo.Delete().Where(repo.FullNameEQ(fullName)).Exec(context.Background())
 	return err
@@ -164,9 +183,13 @@ func (s *Store) Delete(fullName string) error {
 // StartRun records a run that is about to execute, so it shows up in the
 // history while it is still in progress.
 func (s *Store) StartRun(record RunRecord) error {
-	_, err := s.client.Run.Create().
+	repoID, err := s.repoID(record.Repo)
+	if err != nil {
+		return err
+	}
+	_, err = s.client.Run.Create().
 		SetID(record.ID).
-		SetRepo(record.Repo).
+		SetRepoID(repoID).
 		SetTrigger(record.Trigger).
 		SetAttempt(record.Attempt).
 		SetStartedAt(types.UnixTime(record.StartedAt)).
@@ -176,6 +199,17 @@ func (s *Store) StartRun(record RunRecord) error {
 		return fmt.Errorf("start run: %w", err)
 	}
 	return nil
+}
+
+func (s *Store) repoID(fullName string) (int, error) {
+	row, err := s.client.Repo.Query().
+		Select(repo.FieldID).
+		Where(repo.FullNameEQ(fullName)).
+		Only(context.Background())
+	if err != nil {
+		return 0, fmt.Errorf("look up repository %q: %w", fullName, err)
+	}
+	return row.ID, nil
 }
 
 // FinishRun stores the outcome and log of a run started with StartRun.
@@ -222,7 +256,7 @@ func (s *Store) recentRuns(fullName string, limit int) ([]RunRecord, error) {
 	query := s.client.Run.Query().
 		Select(
 			run.FieldID,
-			run.FieldRepo,
+			run.FieldRepoID,
 			run.FieldTrigger,
 			run.FieldAttempt,
 			run.FieldStartedAt,
@@ -230,9 +264,10 @@ func (s *Store) recentRuns(fullName string, limit int) ([]RunRecord, error) {
 			run.FieldExitCode,
 			run.FieldError,
 		).
+		WithRepo().
 		Order(ent.Desc(run.FieldStartedAt))
 	if fullName != "" {
-		query = query.Where(run.RepoEQ(fullName))
+		query = query.Where(run.HasRepoWith(repo.FullNameEQ(fullName)))
 	}
 	if limit > 0 {
 		query = query.Limit(limit)
@@ -250,7 +285,7 @@ func (s *Store) recentRuns(fullName string, limit int) ([]RunRecord, error) {
 }
 
 func (s *Store) FindRun(id string) (RunRecord, bool) {
-	row, err := s.client.Run.Query().Where(run.IDEQ(id)).Only(context.Background())
+	row, err := s.client.Run.Query().Where(run.IDEQ(id)).WithRepo().Only(context.Background())
 	if err != nil {
 		if !ent.IsNotFound(err) {
 			logger.Error().Err(err).Str("run", id).Msg("find run")
@@ -272,15 +307,43 @@ func (s *Store) UpdateRunLog(id string, log []byte) error {
 // ReposRunSince returns the repositories with a run that started after t.
 func (s *Store) ReposRunSince(t time.Time) (map[string]struct{}, error) {
 	rows, err := s.client.Run.Query().
-		Select(run.FieldRepo).
+		Select(run.FieldID, run.FieldRepoID).
 		Where(run.StartedAtGT(types.UnixTime(t))).
+		WithRepo().
 		All(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("query recent runs: %w", err)
 	}
 	out := make(map[string]struct{}, len(rows))
 	for _, row := range rows {
-		out[row.Repo] = struct{}{}
+		if row.Edges.Repo != nil {
+			out[row.Edges.Repo.FullName] = struct{}{}
+		}
+	}
+	return out, nil
+}
+
+// RepoWithLastRun is one tracked repository with the finish time of its latest
+// completed run. LastRun is zero for a repository that never finished a run.
+type RepoWithLastRun struct {
+	FullName      string         `db:"full_name"`
+	DefaultBranch string         `db:"default_branch"`
+	LastRun       types.UnixTime `db:"last_run"`
+}
+
+// ReposWithLastRun returns the enabled repositories with their latest
+// completed run in one query, ordered by repository name.
+func (s *Store) ReposWithLastRun(ctx context.Context) ([]RepoWithLastRun, error) {
+	var out []RepoWithLastRun
+	err := s.db.SelectContext(ctx, &out, `
+		SELECT repos.full_name, repos.default_branch, MAX(runs.finished_at) AS last_run
+		FROM repos
+		LEFT JOIN runs ON runs.repo_id = repos.id
+		WHERE repos.enabled = 1
+		GROUP BY repos.full_name, repos.default_branch
+		ORDER BY repos.full_name`)
+	if err != nil {
+		return nil, fmt.Errorf("query repositories with last run: %w", err)
 	}
 	return out, nil
 }
@@ -400,7 +463,6 @@ func toTrackedRepo(row *ent.Repo) *TrackedRepo {
 func toRunRecord(row *ent.Run) RunRecord {
 	record := RunRecord{
 		ID:         row.ID,
-		Repo:       row.Repo,
 		Trigger:    row.Trigger,
 		Attempt:    row.Attempt,
 		StartedAt:  row.StartedAt.Time(),
@@ -408,6 +470,9 @@ func toRunRecord(row *ent.Run) RunRecord {
 		ExitCode:   row.ExitCode,
 		Error:      row.Error,
 		Log:        row.Log,
+	}
+	if row.Edges.Repo != nil {
+		record.Repo = row.Edges.Repo.FullName
 	}
 	record.Running = row.FinishedAt.Time().IsZero()
 	return record

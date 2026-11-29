@@ -34,6 +34,7 @@ func TestExecutorShowsRunningRun(t *testing.T) {
 
 	backend := &blockingBackend{started: make(chan struct{}), release: make(chan struct{})}
 	exec := newExecutor(backend, store, time.Minute)
+	putRepo(t, store, "owner/repo")
 
 	done := make(chan runner.RunResult, 1)
 	go func() {
@@ -86,6 +87,7 @@ func TestFlushLogsWritesWhileRunning(t *testing.T) {
 	}
 	defer func() { _ = store.Close() }()
 
+	putRepo(t, store, "owner/repo")
 	if err := store.StartRun(RunRecord{ID: "run-flush", Repo: "owner/repo", StartedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}

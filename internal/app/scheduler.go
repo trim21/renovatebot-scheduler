@@ -104,13 +104,10 @@ const (
 )
 
 type RepoStatus struct {
-	Repo       string
-	State      WorkerState
-	Queued     int
-	Trigger    string
-	LastFinish time.Time
-	LastExit   int
-	LastError  string
+	Repo    string
+	State   WorkerState
+	Queued  int
+	Trigger string
 }
 
 func (s *Scheduler) Status(repo string) RepoStatus {
@@ -143,14 +140,11 @@ type repoWorker struct {
 	repo  string
 	wake  chan struct{}
 
-	mu         sync.Mutex
-	state      WorkerState
-	trigger    string
-	queued     int
-	urgent     bool
-	lastFinish time.Time
-	lastExit   int
-	lastError  string
+	mu      sync.Mutex
+	state   WorkerState
+	trigger string
+	queued  int
+	urgent  bool
 }
 
 func (w *repoWorker) enqueue(trigger string, urgent bool) {
@@ -177,13 +171,10 @@ func (w *repoWorker) status() RepoStatus {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return RepoStatus{
-		Repo:       w.repo,
-		State:      w.state,
-		Queued:     w.queued,
-		Trigger:    w.trigger,
-		LastFinish: w.lastFinish,
-		LastExit:   w.lastExit,
-		LastError:  w.lastError,
+		Repo:    w.repo,
+		State:   w.state,
+		Queued:  w.queued,
+		Trigger: w.trigger,
 	}
 }
 
@@ -212,7 +203,6 @@ func (w *repoWorker) setRunning() {
 func (w *repoWorker) setStopped() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.lastFinish = time.Now()
 	if w.queued > 0 {
 		w.state = WorkerStateQueued
 	} else {
@@ -275,11 +265,6 @@ func (w *repoWorker) execute() {
 			Attempt: attempt,
 		})
 		<-w.sched.sem
-
-		w.mu.Lock()
-		w.lastExit = result.ExitCode
-		w.lastError = errorString(result.Err)
-		w.mu.Unlock()
 
 		if result.Err == nil && result.ExitCode == 0 {
 			return
