@@ -6,11 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/session"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // SessionCreate is the builder for creating a Session entity.
@@ -33,7 +33,7 @@ func (_c *SessionCreate) SetCsrfToken(v string) *SessionCreate {
 }
 
 // SetExpiresAt sets the "expires_at" field.
-func (_c *SessionCreate) SetExpiresAt(v time.Time) *SessionCreate {
+func (_c *SessionCreate) SetExpiresAt(v types.UnixTime) *SessionCreate {
 	_c.mutation.SetExpiresAt(v)
 	return _c
 }
@@ -51,7 +51,7 @@ func (_c *SessionCreate) SetRefreshToken(v string) *SessionCreate {
 }
 
 // SetTokenExpiry sets the "token_expiry" field.
-func (_c *SessionCreate) SetTokenExpiry(v time.Time) *SessionCreate {
+func (_c *SessionCreate) SetTokenExpiry(v types.UnixTime) *SessionCreate {
 	_c.mutation.SetTokenExpiry(v)
 	return _c
 }

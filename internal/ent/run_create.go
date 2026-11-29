@@ -6,11 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // RunCreate is the builder for creating a Run entity.
@@ -39,19 +39,19 @@ func (_c *RunCreate) SetAttempt(v int) *RunCreate {
 }
 
 // SetStartedAt sets the "started_at" field.
-func (_c *RunCreate) SetStartedAt(v time.Time) *RunCreate {
+func (_c *RunCreate) SetStartedAt(v types.UnixTime) *RunCreate {
 	_c.mutation.SetStartedAt(v)
 	return _c
 }
 
 // SetFinishedAt sets the "finished_at" field.
-func (_c *RunCreate) SetFinishedAt(v time.Time) *RunCreate {
+func (_c *RunCreate) SetFinishedAt(v types.UnixTime) *RunCreate {
 	_c.mutation.SetFinishedAt(v)
 	return _c
 }
 
 // SetNillableFinishedAt sets the "finished_at" field if the given value is not nil.
-func (_c *RunCreate) SetNillableFinishedAt(v *time.Time) *RunCreate {
+func (_c *RunCreate) SetNillableFinishedAt(v *types.UnixTime) *RunCreate {
 	if v != nil {
 		_c.SetFinishedAt(*v)
 	}

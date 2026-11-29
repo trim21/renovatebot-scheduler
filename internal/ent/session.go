@@ -5,11 +5,11 @@ package ent
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/session"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // Session is the model entity for the Session schema.
@@ -23,13 +23,13 @@ type Session struct {
 	// CsrfToken holds the value of the "csrf_token" field.
 	CsrfToken string `json:"csrf_token,omitempty"`
 	// ExpiresAt holds the value of the "expires_at" field.
-	ExpiresAt time.Time `json:"expires_at,omitempty"`
+	ExpiresAt types.UnixTime `json:"expires_at,omitempty"`
 	// AccessToken holds the value of the "access_token" field.
 	AccessToken string `json:"access_token,omitempty"`
 	// RefreshToken holds the value of the "refresh_token" field.
 	RefreshToken string `json:"refresh_token,omitempty"`
 	// zero when the token does not expire
-	TokenExpiry  time.Time `json:"token_expiry,omitempty"`
+	TokenExpiry  types.UnixTime `json:"token_expiry,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -41,7 +41,7 @@ func (*Session) scanValues(columns []string) ([]any, error) {
 		case session.FieldID, session.FieldLogin, session.FieldCsrfToken, session.FieldAccessToken, session.FieldRefreshToken:
 			values[i] = new(sql.NullString)
 		case session.FieldExpiresAt, session.FieldTokenExpiry:
-			values[i] = new(sql.NullTime)
+			values[i] = new(types.UnixTime)
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -76,10 +76,10 @@ func (_m *Session) assignValues(columns []string, values []any) error {
 				_m.CsrfToken = value.String
 			}
 		case session.FieldExpiresAt:
-			if value, ok := values[i].(*sql.NullTime); !ok {
+			if value, ok := values[i].(*types.UnixTime); !ok {
 				return fmt.Errorf("unexpected type %T for field expires_at", values[i])
-			} else if value.Valid {
-				_m.ExpiresAt = value.Time
+			} else if value != nil {
+				_m.ExpiresAt = *value
 			}
 		case session.FieldAccessToken:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -94,10 +94,10 @@ func (_m *Session) assignValues(columns []string, values []any) error {
 				_m.RefreshToken = value.String
 			}
 		case session.FieldTokenExpiry:
-			if value, ok := values[i].(*sql.NullTime); !ok {
+			if value, ok := values[i].(*types.UnixTime); !ok {
 				return fmt.Errorf("unexpected type %T for field token_expiry", values[i])
-			} else if value.Valid {
-				_m.TokenExpiry = value.Time
+			} else if value != nil {
+				_m.TokenExpiry = *value
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -142,7 +142,7 @@ func (_m *Session) String() string {
 	builder.WriteString(_m.CsrfToken)
 	builder.WriteString(", ")
 	builder.WriteString("expires_at=")
-	builder.WriteString(_m.ExpiresAt.Format(time.ANSIC))
+	builder.WriteString(fmt.Sprintf("%v", _m.ExpiresAt))
 	builder.WriteString(", ")
 	builder.WriteString("access_token=")
 	builder.WriteString(_m.AccessToken)
@@ -151,7 +151,7 @@ func (_m *Session) String() string {
 	builder.WriteString(_m.RefreshToken)
 	builder.WriteString(", ")
 	builder.WriteString("token_expiry=")
-	builder.WriteString(_m.TokenExpiry.Format(time.ANSIC))
+	builder.WriteString(fmt.Sprintf("%v", _m.TokenExpiry))
 	builder.WriteByte(')')
 	return builder.String()
 }

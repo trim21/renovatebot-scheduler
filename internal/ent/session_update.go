@@ -6,13 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/session"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // SessionUpdate is the builder for updating Session entities.
@@ -57,13 +57,13 @@ func (_u *SessionUpdate) SetNillableCsrfToken(v *string) *SessionUpdate {
 }
 
 // SetExpiresAt sets the "expires_at" field.
-func (_u *SessionUpdate) SetExpiresAt(v time.Time) *SessionUpdate {
+func (_u *SessionUpdate) SetExpiresAt(v types.UnixTime) *SessionUpdate {
 	_u.mutation.SetExpiresAt(v)
 	return _u
 }
 
 // SetNillableExpiresAt sets the "expires_at" field if the given value is not nil.
-func (_u *SessionUpdate) SetNillableExpiresAt(v *time.Time) *SessionUpdate {
+func (_u *SessionUpdate) SetNillableExpiresAt(v *types.UnixTime) *SessionUpdate {
 	if v != nil {
 		_u.SetExpiresAt(*v)
 	}
@@ -99,13 +99,13 @@ func (_u *SessionUpdate) SetNillableRefreshToken(v *string) *SessionUpdate {
 }
 
 // SetTokenExpiry sets the "token_expiry" field.
-func (_u *SessionUpdate) SetTokenExpiry(v time.Time) *SessionUpdate {
+func (_u *SessionUpdate) SetTokenExpiry(v types.UnixTime) *SessionUpdate {
 	_u.mutation.SetTokenExpiry(v)
 	return _u
 }
 
 // SetNillableTokenExpiry sets the "token_expiry" field if the given value is not nil.
-func (_u *SessionUpdate) SetNillableTokenExpiry(v *time.Time) *SessionUpdate {
+func (_u *SessionUpdate) SetNillableTokenExpiry(v *types.UnixTime) *SessionUpdate {
 	if v != nil {
 		_u.SetTokenExpiry(*v)
 	}
@@ -220,13 +220,13 @@ func (_u *SessionUpdateOne) SetNillableCsrfToken(v *string) *SessionUpdateOne {
 }
 
 // SetExpiresAt sets the "expires_at" field.
-func (_u *SessionUpdateOne) SetExpiresAt(v time.Time) *SessionUpdateOne {
+func (_u *SessionUpdateOne) SetExpiresAt(v types.UnixTime) *SessionUpdateOne {
 	_u.mutation.SetExpiresAt(v)
 	return _u
 }
 
 // SetNillableExpiresAt sets the "expires_at" field if the given value is not nil.
-func (_u *SessionUpdateOne) SetNillableExpiresAt(v *time.Time) *SessionUpdateOne {
+func (_u *SessionUpdateOne) SetNillableExpiresAt(v *types.UnixTime) *SessionUpdateOne {
 	if v != nil {
 		_u.SetExpiresAt(*v)
 	}
@@ -262,13 +262,13 @@ func (_u *SessionUpdateOne) SetNillableRefreshToken(v *string) *SessionUpdateOne
 }
 
 // SetTokenExpiry sets the "token_expiry" field.
-func (_u *SessionUpdateOne) SetTokenExpiry(v time.Time) *SessionUpdateOne {
+func (_u *SessionUpdateOne) SetTokenExpiry(v types.UnixTime) *SessionUpdateOne {
 	_u.mutation.SetTokenExpiry(v)
 	return _u
 }
 
 // SetNillableTokenExpiry sets the "token_expiry" field if the given value is not nil.
-func (_u *SessionUpdateOne) SetNillableTokenExpiry(v *time.Time) *SessionUpdateOne {
+func (_u *SessionUpdateOne) SetNillableTokenExpiry(v *types.UnixTime) *SessionUpdateOne {
 	if v != nil {
 		_u.SetTokenExpiry(*v)
 	}

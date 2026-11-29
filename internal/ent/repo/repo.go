@@ -3,8 +3,6 @@
 package repo
 
 import (
-	"time"
-
 	"entgo.io/ent/dialect/sql"
 )
 
@@ -49,11 +47,6 @@ func ValidColumn(column string) bool {
 	}
 	return false
 }
-
-var (
-	// DefaultEnabledAt holds the default value on creation for the "enabled_at" field.
-	DefaultEnabledAt func() time.Time
-)
 
 // OrderOption defines the ordering options for the Repo queries.
 type OrderOption func(*sql.Selector)

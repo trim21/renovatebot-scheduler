@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"time"
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
@@ -15,6 +14,7 @@ import (
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/session"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 const (
@@ -43,7 +43,7 @@ type RepoMutation struct {
 	addhook_id     *int64
 	hook_token     *string
 	enabled_by     *string
-	enabled_at     *time.Time
+	enabled_at     *types.UnixTime
 	clearedFields  map[string]struct{}
 	done           bool
 	oldValue       func(context.Context) (*Repo, error)
@@ -349,12 +349,12 @@ func (m *RepoMutation) ResetEnabledBy() {
 }
 
 // SetEnabledAt sets the "enabled_at" field.
-func (m *RepoMutation) SetEnabledAt(t time.Time) {
-	m.enabled_at = &t
+func (m *RepoMutation) SetEnabledAt(tt types.UnixTime) {
+	m.enabled_at = &tt
 }
 
 // EnabledAt returns the value of the "enabled_at" field in the mutation.
-func (m *RepoMutation) EnabledAt() (r time.Time, exists bool) {
+func (m *RepoMutation) EnabledAt() (r types.UnixTime, exists bool) {
 	v := m.enabled_at
 	if v == nil {
 		return
@@ -365,7 +365,7 @@ func (m *RepoMutation) EnabledAt() (r time.Time, exists bool) {
 // OldEnabledAt returns the old "enabled_at" field's value of the Repo entity.
 // If the Repo object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *RepoMutation) OldEnabledAt(ctx context.Context) (v time.Time, err error) {
+func (m *RepoMutation) OldEnabledAt(ctx context.Context) (v types.UnixTime, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldEnabledAt is only allowed on UpdateOne operations")
 	}
@@ -523,7 +523,7 @@ func (m *RepoMutation) SetField(name string, value ent.Value) error {
 		m.SetEnabledBy(v)
 		return nil
 	case repo.FieldEnabledAt:
-		v, ok := value.(time.Time)
+		v, ok := value.(types.UnixTime)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
@@ -673,8 +673,8 @@ type RunMutation struct {
 	trigger       *string
 	attempt       *int
 	addattempt    *int
-	started_at    *time.Time
-	finished_at   *time.Time
+	started_at    *types.UnixTime
+	finished_at   *types.UnixTime
 	exit_code     *int
 	addexit_code  *int
 	error         *string
@@ -918,12 +918,12 @@ func (m *RunMutation) ResetAttempt() {
 }
 
 // SetStartedAt sets the "started_at" field.
-func (m *RunMutation) SetStartedAt(t time.Time) {
-	m.started_at = &t
+func (m *RunMutation) SetStartedAt(tt types.UnixTime) {
+	m.started_at = &tt
 }
 
 // StartedAt returns the value of the "started_at" field in the mutation.
-func (m *RunMutation) StartedAt() (r time.Time, exists bool) {
+func (m *RunMutation) StartedAt() (r types.UnixTime, exists bool) {
 	v := m.started_at
 	if v == nil {
 		return
@@ -934,7 +934,7 @@ func (m *RunMutation) StartedAt() (r time.Time, exists bool) {
 // OldStartedAt returns the old "started_at" field's value of the Run entity.
 // If the Run object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *RunMutation) OldStartedAt(ctx context.Context) (v time.Time, err error) {
+func (m *RunMutation) OldStartedAt(ctx context.Context) (v types.UnixTime, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldStartedAt is only allowed on UpdateOne operations")
 	}
@@ -954,12 +954,12 @@ func (m *RunMutation) ResetStartedAt() {
 }
 
 // SetFinishedAt sets the "finished_at" field.
-func (m *RunMutation) SetFinishedAt(t time.Time) {
-	m.finished_at = &t
+func (m *RunMutation) SetFinishedAt(tt types.UnixTime) {
+	m.finished_at = &tt
 }
 
 // FinishedAt returns the value of the "finished_at" field in the mutation.
-func (m *RunMutation) FinishedAt() (r time.Time, exists bool) {
+func (m *RunMutation) FinishedAt() (r types.UnixTime, exists bool) {
 	v := m.finished_at
 	if v == nil {
 		return
@@ -970,7 +970,7 @@ func (m *RunMutation) FinishedAt() (r time.Time, exists bool) {
 // OldFinishedAt returns the old "finished_at" field's value of the Run entity.
 // If the Run object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *RunMutation) OldFinishedAt(ctx context.Context) (v time.Time, err error) {
+func (m *RunMutation) OldFinishedAt(ctx context.Context) (v types.UnixTime, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldFinishedAt is only allowed on UpdateOne operations")
 	}
@@ -1282,14 +1282,14 @@ func (m *RunMutation) SetField(name string, value ent.Value) error {
 		m.SetAttempt(v)
 		return nil
 	case run.FieldStartedAt:
-		v, ok := value.(time.Time)
+		v, ok := value.(types.UnixTime)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetStartedAt(v)
 		return nil
 	case run.FieldFinishedAt:
-		v, ok := value.(time.Time)
+		v, ok := value.(types.UnixTime)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
@@ -1491,10 +1491,10 @@ type SessionMutation struct {
 	id            *string
 	login         *string
 	csrf_token    *string
-	expires_at    *time.Time
+	expires_at    *types.UnixTime
 	access_token  *string
 	refresh_token *string
-	token_expiry  *time.Time
+	token_expiry  *types.UnixTime
 	clearedFields map[string]struct{}
 	done          bool
 	oldValue      func(context.Context) (*Session, error)
@@ -1678,12 +1678,12 @@ func (m *SessionMutation) ResetCsrfToken() {
 }
 
 // SetExpiresAt sets the "expires_at" field.
-func (m *SessionMutation) SetExpiresAt(t time.Time) {
-	m.expires_at = &t
+func (m *SessionMutation) SetExpiresAt(tt types.UnixTime) {
+	m.expires_at = &tt
 }
 
 // ExpiresAt returns the value of the "expires_at" field in the mutation.
-func (m *SessionMutation) ExpiresAt() (r time.Time, exists bool) {
+func (m *SessionMutation) ExpiresAt() (r types.UnixTime, exists bool) {
 	v := m.expires_at
 	if v == nil {
 		return
@@ -1694,7 +1694,7 @@ func (m *SessionMutation) ExpiresAt() (r time.Time, exists bool) {
 // OldExpiresAt returns the old "expires_at" field's value of the Session entity.
 // If the Session object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *SessionMutation) OldExpiresAt(ctx context.Context) (v time.Time, err error) {
+func (m *SessionMutation) OldExpiresAt(ctx context.Context) (v types.UnixTime, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
 	}
@@ -1786,12 +1786,12 @@ func (m *SessionMutation) ResetRefreshToken() {
 }
 
 // SetTokenExpiry sets the "token_expiry" field.
-func (m *SessionMutation) SetTokenExpiry(t time.Time) {
-	m.token_expiry = &t
+func (m *SessionMutation) SetTokenExpiry(tt types.UnixTime) {
+	m.token_expiry = &tt
 }
 
 // TokenExpiry returns the value of the "token_expiry" field in the mutation.
-func (m *SessionMutation) TokenExpiry() (r time.Time, exists bool) {
+func (m *SessionMutation) TokenExpiry() (r types.UnixTime, exists bool) {
 	v := m.token_expiry
 	if v == nil {
 		return
@@ -1802,7 +1802,7 @@ func (m *SessionMutation) TokenExpiry() (r time.Time, exists bool) {
 // OldTokenExpiry returns the old "token_expiry" field's value of the Session entity.
 // If the Session object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *SessionMutation) OldTokenExpiry(ctx context.Context) (v time.Time, err error) {
+func (m *SessionMutation) OldTokenExpiry(ctx context.Context) (v types.UnixTime, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldTokenExpiry is only allowed on UpdateOne operations")
 	}
@@ -1939,7 +1939,7 @@ func (m *SessionMutation) SetField(name string, value ent.Value) error {
 		m.SetCsrfToken(v)
 		return nil
 	case session.FieldExpiresAt:
-		v, ok := value.(time.Time)
+		v, ok := value.(types.UnixTime)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
@@ -1960,7 +1960,7 @@ func (m *SessionMutation) SetField(name string, value ent.Value) error {
 		m.SetRefreshToken(v)
 		return nil
 	case session.FieldTokenExpiry:
-		v, ok := value.(time.Time)
+		v, ok := value.(types.UnixTime)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}

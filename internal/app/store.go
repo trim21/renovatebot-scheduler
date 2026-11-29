@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,6 +19,7 @@ import (
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/session"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // TrackedRepo is a repository whose webhook we manage and whose events trigger Renovate.
@@ -59,9 +59,9 @@ func (r RunRecord) Success() bool {
 
 // Store persists tracked repositories and the run history in SQLite.
 //
-// SQLite has no timezone-aware time type and compares text lexicographically,
-// so the driver is configured to write time.Time as unix seconds and to read
-// them back as time.Time. See timeIntegerParams.
+// Timestamps are stored as unix seconds; see internal/ent/types.UnixTime. SQLite
+// has no timezone-aware time type, and text times would order by wall clock
+// instead of by instant.
 type Store struct {
 	client *ent.Client
 }
@@ -72,8 +72,7 @@ func OpenStore(dir string) (*Store, error) {
 	}
 
 	dsn := "file:" + filepath.Join(dir, "renovate.db") +
-		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)" +
-		timeIntegerParams
+		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite database: %w", err)
@@ -84,95 +83,8 @@ func OpenStore(dir string) (*Store, error) {
 		_ = client.Close()
 		return nil, fmt.Errorf("migrate schema: %w", err)
 	}
-	if err := migrateLegacyTimestamps(db); err != nil {
-		_ = client.Close()
-		return nil, err
-	}
 
 	return &Store{client: client}, nil
-}
-
-// timeIntegerParams makes the driver store time.Time as unix seconds and turn
-// the integer back into time.Time on read. Without them SQLite keeps times as
-// formatted text, which orders by wall clock rather than by instant.
-const timeIntegerParams = "&_time_integer_format=unix&_inttotime=true"
-
-// legacyTimeColumns are the timestamp columns older versions wrote as text.
-// They are rewritten to unix seconds on startup, because SQLite orders every
-// integer before every text value regardless of the instant they represent.
-var legacyTimeColumns = []struct {
-	table   string
-	key     string
-	columns []string
-}{
-	{table: "repos", key: "id", columns: []string{"enabled_at"}},
-	{table: "runs", key: "id", columns: []string{"started_at", "finished_at"}},
-	{table: "sessions", key: "id", columns: []string{"expires_at", "token_expiry"}},
-}
-
-func migrateLegacyTimestamps(db *sql.DB) error {
-	for _, legacy := range legacyTimeColumns {
-		for _, column := range legacy.columns {
-			if err := migrateLegacyColumn(db, legacy.table, legacy.key, column); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func migrateLegacyColumn(db *sql.DB, table, key, column string) error {
-	rows, err := db.Query(fmt.Sprintf(
-		"SELECT %s, %s FROM %s WHERE typeof(%s) = 'text'", key, column, table, column))
-	if err != nil {
-		return fmt.Errorf("read legacy %s.%s: %w", table, column, err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	type rewrite struct {
-		key  any
-		unix int64
-	}
-	var rewrites []rewrite
-	for rows.Next() {
-		var (
-			id    any
-			value string
-		)
-		if err := rows.Scan(&id, &value); err != nil {
-			return fmt.Errorf("scan legacy %s.%s: %w", table, column, err)
-		}
-		parsed, err := parseLegacyTime(value)
-		if err != nil {
-			return fmt.Errorf("parse legacy %s.%s %q: %w", table, column, value, err)
-		}
-		rewrites = append(rewrites, rewrite{key: id, unix: parsed.Unix()})
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("read legacy %s.%s: %w", table, column, err)
-	}
-	_ = rows.Close()
-
-	for _, item := range rewrites {
-		if _, err := db.Exec(fmt.Sprintf(
-			"UPDATE %s SET %s = ? WHERE %s = ?", table, column, key), item.unix, item.key); err != nil {
-			return fmt.Errorf("rewrite legacy %s.%s: %w", table, column, err)
-		}
-	}
-	return nil
-}
-
-func parseLegacyTime(value string) (time.Time, error) {
-	for _, layout := range []string{
-		"2006-01-02 15:04:05.999999999 -0700 MST", // time.Time.String()
-		time.RFC3339Nano,
-		"2006-01-02 15:04:05.999999999-07:00", // modernc.org/sqlite
-	} {
-		if parsed, err := time.Parse(layout, value); err == nil {
-			return parsed, nil
-		}
-	}
-	return time.Time{}, errors.New("unknown timestamp format")
 }
 
 func (s *Store) Close() error {
@@ -227,7 +139,7 @@ func (s *Store) Put(t *TrackedRepo) error {
 			SetHookID(t.HookID).
 			SetHookToken(t.HookToken).
 			SetEnabledBy(t.EnabledBy).
-			SetEnabledAt(t.EnabledAt).
+			SetEnabledAt(types.UnixTime(t.EnabledAt)).
 			Exec(ctx)
 	}
 	_, err = s.client.Repo.Create().
@@ -236,7 +148,7 @@ func (s *Store) Put(t *TrackedRepo) error {
 		SetHookID(t.HookID).
 		SetHookToken(t.HookToken).
 		SetEnabledBy(t.EnabledBy).
-		SetEnabledAt(t.EnabledAt).
+		SetEnabledAt(types.UnixTime(t.EnabledAt)).
 		Save(ctx)
 	if err != nil {
 		return fmt.Errorf("create repository: %w", err)
@@ -257,7 +169,7 @@ func (s *Store) StartRun(record RunRecord) error {
 		SetRepo(record.Repo).
 		SetTrigger(record.Trigger).
 		SetAttempt(record.Attempt).
-		SetStartedAt(record.StartedAt).
+		SetStartedAt(types.UnixTime(record.StartedAt)).
 		SetExitCode(-1).
 		Save(context.Background())
 	if err != nil {
@@ -269,7 +181,7 @@ func (s *Store) StartRun(record RunRecord) error {
 // FinishRun stores the outcome and log of a run started with StartRun.
 func (s *Store) FinishRun(record RunRecord) error {
 	builder := s.client.Run.UpdateOneID(record.ID).
-		SetFinishedAt(record.FinishedAt).
+		SetFinishedAt(types.UnixTime(record.FinishedAt)).
 		SetExitCode(record.ExitCode).
 		SetError(record.Error)
 	if len(record.Log) > 0 {
@@ -285,7 +197,7 @@ func (s *Store) FinishRun(record RunRecord) error {
 func (s *Store) FailStaleRuns() (int, error) {
 	n, err := s.client.Run.Update().
 		Where(run.FinishedAtIsNil()).
-		SetFinishedAt(time.Now()).
+		SetFinishedAt(types.UnixTime(time.Now())).
 		SetExitCode(-1).
 		SetError("interrupted by scheduler restart").
 		Save(context.Background())
@@ -361,7 +273,7 @@ func (s *Store) UpdateRunLog(id string, log []byte) error {
 func (s *Store) ReposRunSince(t time.Time) (map[string]struct{}, error) {
 	rows, err := s.client.Run.Query().
 		Select(run.FieldRepo).
-		Where(run.StartedAtGT(t)).
+		Where(run.StartedAtGT(types.UnixTime(t))).
 		All(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("query recent runs: %w", err)
@@ -399,17 +311,17 @@ func toSessionRecord(row *ent.Session) SessionRecord {
 		ID:           row.ID,
 		Login:        row.Login,
 		CSRF:         row.CsrfToken,
-		Expires:      row.ExpiresAt,
+		Expires:      row.ExpiresAt.Time(),
 		AccessToken:  row.AccessToken,
 		RefreshToken: row.RefreshToken,
-		TokenExpiry:  row.TokenExpiry,
+		TokenExpiry:  row.TokenExpiry.Time(),
 	}
 }
 
 // LoadSessions returns the stored sessions that have not expired yet.
 func (s *Store) LoadSessions() ([]SessionRecord, error) {
 	rows, err := s.client.Session.Query().
-		Where(session.ExpiresAtGT(time.Now())).
+		Where(session.ExpiresAtGT(types.UnixTime(time.Now()))).
 		All(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("load sessions: %w", err)
@@ -426,10 +338,10 @@ func (s *Store) PutSession(record SessionRecord) error {
 		SetID(record.ID).
 		SetLogin(record.Login).
 		SetCsrfToken(record.CSRF).
-		SetExpiresAt(record.Expires).
+		SetExpiresAt(types.UnixTime(record.Expires)).
 		SetAccessToken(record.AccessToken).
 		SetRefreshToken(record.RefreshToken).
-		SetTokenExpiry(record.TokenExpiry).
+		SetTokenExpiry(types.UnixTime(record.TokenExpiry)).
 		Save(context.Background())
 	if err != nil {
 		return fmt.Errorf("save session: %w", err)
@@ -444,7 +356,7 @@ func (s *Store) UpdateSessionToken(id string, token *oauthToken) error {
 		Where(session.IDEQ(id)).
 		SetAccessToken(token.AccessToken).
 		SetRefreshToken(token.RefreshToken).
-		SetTokenExpiry(token.expiry).
+		SetTokenExpiry(types.UnixTime(token.expiry)).
 		Exec(context.Background())
 	if err != nil {
 		return fmt.Errorf("update session token: %w", err)
@@ -466,7 +378,7 @@ func (s *Store) DeleteSessions(ids ...string) error {
 // DeleteExpiredSessions removes sessions whose lifetime has ended.
 func (s *Store) DeleteExpiredSessions() error {
 	_, err := s.client.Session.Delete().
-		Where(session.ExpiresAtLT(time.Now())).
+		Where(session.ExpiresAtLT(types.UnixTime(time.Now()))).
 		Exec(context.Background())
 	if err != nil {
 		return fmt.Errorf("delete expired sessions: %w", err)
@@ -481,7 +393,7 @@ func toTrackedRepo(row *ent.Repo) *TrackedRepo {
 		HookID:        row.HookID,
 		HookToken:     row.HookToken,
 		EnabledBy:     row.EnabledBy,
-		EnabledAt:     row.EnabledAt,
+		EnabledAt:     row.EnabledAt.Time(),
 	}
 }
 
@@ -491,13 +403,13 @@ func toRunRecord(row *ent.Run) RunRecord {
 		Repo:       row.Repo,
 		Trigger:    row.Trigger,
 		Attempt:    row.Attempt,
-		StartedAt:  row.StartedAt,
-		FinishedAt: row.FinishedAt,
+		StartedAt:  row.StartedAt.Time(),
+		FinishedAt: row.FinishedAt.Time(),
 		ExitCode:   row.ExitCode,
 		Error:      row.Error,
 		Log:        row.Log,
 	}
-	record.Running = row.FinishedAt.IsZero()
+	record.Running = row.FinishedAt.Time().IsZero()
 	return record
 }
 

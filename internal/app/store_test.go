@@ -1,9 +1,7 @@
 package app
 
 import (
-	"database/sql"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -328,101 +326,5 @@ func TestStoreSessionExpiryIgnoresTimeZone(t *testing.T) {
 	}
 	if len(records) != 1 || records[0].ID != "live" {
 		t.Fatalf("expected only the live session, got %+v", records)
-	}
-}
-
-// Older versions stored timestamps as formatted text. Opening such a database
-// has to rewrite them to unix seconds before anything reads the columns.
-func TestStoreMigratesLegacyTextTimestamps(t *testing.T) {
-	dir := t.TempDir()
-	store, err := OpenStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	start := time.Now().UTC().Truncate(time.Second)
-	finish := start.Add(time.Minute)
-	if err := store.Put(&TrackedRepo{
-		FullName: "owner/repo", DefaultBranch: "main", HookID: 1, HookToken: "tk",
-		EnabledBy: "alice", EnabledAt: start,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := recordRun(store, RunRecord{ID: "run-1", Repo: "owner/repo", StartedAt: start, FinishedAt: finish}); err != nil {
-		t.Fatal(err)
-	}
-	// A later run stays in the integer form, so only a migrated text row can
-	// make RecentRuns return the wrong order: SQLite sorts every integer
-	// before every text value.
-	later := start.Add(48 * time.Hour)
-	if err := recordRun(store, RunRecord{ID: "run-2", Repo: "owner/repo", StartedAt: later, FinishedAt: later.Add(time.Minute)}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.PutSession(SessionRecord{
-		ID: "s1", Login: "alice", CSRF: "c",
-		Expires: start.Add(24 * time.Hour), TokenExpiry: finish,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "renovate.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// time.Time.String() as written by earlier releases.
-	goString := func(t time.Time) string { return t.Format("2006-01-02 15:04:05.999999999 -0700 MST") }
-	// A time carrying a non-UTC offset.
-	offset := finish.In(time.FixedZone("CST", 8*3600)).Format(time.RFC3339Nano)
-	for _, stmt := range []string{
-		"UPDATE runs SET started_at = ?, finished_at = ? WHERE id = 'run-1'",
-		"UPDATE repos SET enabled_at = ?",
-		"UPDATE sessions SET expires_at = ?, token_expiry = ?",
-	} {
-		var args []any
-		switch stmt {
-		case "UPDATE runs SET started_at = ?, finished_at = ? WHERE id = 'run-1'":
-			args = []any{goString(start), offset}
-		case "UPDATE repos SET enabled_at = ?":
-			args = []any{goString(start)}
-		default:
-			args = []any{goString(start.Add(24 * time.Hour)), offset}
-		}
-		if _, err := db.Exec(stmt, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	reopened, err := OpenStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = reopened.Close() }()
-
-	runs, err := reopened.RecentRuns(10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(runs) != 2 || runs[0].ID != "run-2" || runs[1].ID != "run-1" {
-		t.Fatalf("runs are not ordered by instant: %+v", runs)
-	}
-	if !runs[1].StartedAt.Equal(start) || !runs[1].FinishedAt.Equal(finish) || runs[1].Running {
-		t.Fatalf("run timestamps were not migrated: %+v", runs[1])
-	}
-	repos := reopened.List()
-	if len(repos) != 1 || !repos[0].EnabledAt.Equal(start) {
-		t.Fatalf("repository timestamp was not migrated: %+v", repos)
-	}
-	sessions, err := reopened.LoadSessions()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(sessions) != 1 || !sessions[0].Expires.Equal(start.Add(24*time.Hour)) || !sessions[0].TokenExpiry.Equal(finish) {
-		t.Fatalf("session timestamps were not migrated: %+v", sessions)
 	}
 }

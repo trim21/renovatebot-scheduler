@@ -3,10 +3,9 @@
 package run
 
 import (
-	"time"
-
 	"entgo.io/ent/dialect/sql"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // ID filters vertices based on their ID field.
@@ -80,12 +79,12 @@ func Attempt(v int) predicate.Run {
 }
 
 // StartedAt applies equality check predicate on the "started_at" field. It's identical to StartedAtEQ.
-func StartedAt(v time.Time) predicate.Run {
+func StartedAt(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldEQ(FieldStartedAt, v))
 }
 
 // FinishedAt applies equality check predicate on the "finished_at" field. It's identical to FinishedAtEQ.
-func FinishedAt(v time.Time) predicate.Run {
+func FinishedAt(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldEQ(FieldFinishedAt, v))
 }
 
@@ -275,82 +274,82 @@ func AttemptLTE(v int) predicate.Run {
 }
 
 // StartedAtEQ applies the EQ predicate on the "started_at" field.
-func StartedAtEQ(v time.Time) predicate.Run {
+func StartedAtEQ(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldEQ(FieldStartedAt, v))
 }
 
 // StartedAtNEQ applies the NEQ predicate on the "started_at" field.
-func StartedAtNEQ(v time.Time) predicate.Run {
+func StartedAtNEQ(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldNEQ(FieldStartedAt, v))
 }
 
 // StartedAtIn applies the In predicate on the "started_at" field.
-func StartedAtIn(vs ...time.Time) predicate.Run {
+func StartedAtIn(vs ...types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldIn(FieldStartedAt, vs...))
 }
 
 // StartedAtNotIn applies the NotIn predicate on the "started_at" field.
-func StartedAtNotIn(vs ...time.Time) predicate.Run {
+func StartedAtNotIn(vs ...types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldNotIn(FieldStartedAt, vs...))
 }
 
 // StartedAtGT applies the GT predicate on the "started_at" field.
-func StartedAtGT(v time.Time) predicate.Run {
+func StartedAtGT(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldGT(FieldStartedAt, v))
 }
 
 // StartedAtGTE applies the GTE predicate on the "started_at" field.
-func StartedAtGTE(v time.Time) predicate.Run {
+func StartedAtGTE(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldGTE(FieldStartedAt, v))
 }
 
 // StartedAtLT applies the LT predicate on the "started_at" field.
-func StartedAtLT(v time.Time) predicate.Run {
+func StartedAtLT(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldLT(FieldStartedAt, v))
 }
 
 // StartedAtLTE applies the LTE predicate on the "started_at" field.
-func StartedAtLTE(v time.Time) predicate.Run {
+func StartedAtLTE(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldLTE(FieldStartedAt, v))
 }
 
 // FinishedAtEQ applies the EQ predicate on the "finished_at" field.
-func FinishedAtEQ(v time.Time) predicate.Run {
+func FinishedAtEQ(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldEQ(FieldFinishedAt, v))
 }
 
 // FinishedAtNEQ applies the NEQ predicate on the "finished_at" field.
-func FinishedAtNEQ(v time.Time) predicate.Run {
+func FinishedAtNEQ(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldNEQ(FieldFinishedAt, v))
 }
 
 // FinishedAtIn applies the In predicate on the "finished_at" field.
-func FinishedAtIn(vs ...time.Time) predicate.Run {
+func FinishedAtIn(vs ...types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldIn(FieldFinishedAt, vs...))
 }
 
 // FinishedAtNotIn applies the NotIn predicate on the "finished_at" field.
-func FinishedAtNotIn(vs ...time.Time) predicate.Run {
+func FinishedAtNotIn(vs ...types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldNotIn(FieldFinishedAt, vs...))
 }
 
 // FinishedAtGT applies the GT predicate on the "finished_at" field.
-func FinishedAtGT(v time.Time) predicate.Run {
+func FinishedAtGT(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldGT(FieldFinishedAt, v))
 }
 
 // FinishedAtGTE applies the GTE predicate on the "finished_at" field.
-func FinishedAtGTE(v time.Time) predicate.Run {
+func FinishedAtGTE(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldGTE(FieldFinishedAt, v))
 }
 
 // FinishedAtLT applies the LT predicate on the "finished_at" field.
-func FinishedAtLT(v time.Time) predicate.Run {
+func FinishedAtLT(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldLT(FieldFinishedAt, v))
 }
 
 // FinishedAtLTE applies the LTE predicate on the "finished_at" field.
-func FinishedAtLTE(v time.Time) predicate.Run {
+func FinishedAtLTE(v types.UnixTime) predicate.Run {
 	return predicate.Run(sql.FieldLTE(FieldFinishedAt, v))
 }
 

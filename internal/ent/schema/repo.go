@@ -1,10 +1,10 @@
 package schema
 
 import (
-	"time"
-
 	"entgo.io/ent"
 	"entgo.io/ent/schema/field"
+
+	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // Repo is a repository whose webhook this service manages and whose events
@@ -24,6 +24,6 @@ func (Repo) Fields() []ent.Field {
 			Unique(),
 		field.String("enabled_by"),
 		field.Time("enabled_at").
-			Default(time.Now),
+			GoType(types.UnixTime{}),
 	}
 }

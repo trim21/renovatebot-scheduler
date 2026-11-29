@@ -5,11 +5,11 @@ package ent
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // Repo is the model entity for the Repo schema.
@@ -28,7 +28,7 @@ type Repo struct {
 	// EnabledBy holds the value of the "enabled_by" field.
 	EnabledBy string `json:"enabled_by,omitempty"`
 	// EnabledAt holds the value of the "enabled_at" field.
-	EnabledAt    time.Time `json:"enabled_at,omitempty"`
+	EnabledAt    types.UnixTime `json:"enabled_at,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -42,7 +42,7 @@ func (*Repo) scanValues(columns []string) ([]any, error) {
 		case repo.FieldFullName, repo.FieldDefaultBranch, repo.FieldHookToken, repo.FieldEnabledBy:
 			values[i] = new(sql.NullString)
 		case repo.FieldEnabledAt:
-			values[i] = new(sql.NullTime)
+			values[i] = new(types.UnixTime)
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -95,10 +95,10 @@ func (_m *Repo) assignValues(columns []string, values []any) error {
 				_m.EnabledBy = value.String
 			}
 		case repo.FieldEnabledAt:
-			if value, ok := values[i].(*sql.NullTime); !ok {
+			if value, ok := values[i].(*types.UnixTime); !ok {
 				return fmt.Errorf("unexpected type %T for field enabled_at", values[i])
-			} else if value.Valid {
-				_m.EnabledAt = value.Time
+			} else if value != nil {
+				_m.EnabledAt = *value
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -152,7 +152,7 @@ func (_m *Repo) String() string {
 	builder.WriteString(_m.EnabledBy)
 	builder.WriteString(", ")
 	builder.WriteString("enabled_at=")
-	builder.WriteString(_m.EnabledAt.Format(time.ANSIC))
+	builder.WriteString(fmt.Sprintf("%v", _m.EnabledAt))
 	builder.WriteByte(')')
 	return builder.String()
 }

@@ -6,11 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // RepoCreate is the builder for creating a Repo entity.
@@ -51,16 +51,8 @@ func (_c *RepoCreate) SetEnabledBy(v string) *RepoCreate {
 }
 
 // SetEnabledAt sets the "enabled_at" field.
-func (_c *RepoCreate) SetEnabledAt(v time.Time) *RepoCreate {
+func (_c *RepoCreate) SetEnabledAt(v types.UnixTime) *RepoCreate {
 	_c.mutation.SetEnabledAt(v)
-	return _c
-}
-
-// SetNillableEnabledAt sets the "enabled_at" field if the given value is not nil.
-func (_c *RepoCreate) SetNillableEnabledAt(v *time.Time) *RepoCreate {
-	if v != nil {
-		_c.SetEnabledAt(*v)
-	}
 	return _c
 }
 
@@ -71,7 +63,6 @@ func (_c *RepoCreate) Mutation() *RepoMutation {
 
 // Save creates the Repo in the database.
 func (_c *RepoCreate) Save(ctx context.Context) (*Repo, error) {
-	_c.defaults()
 	return withHooks(ctx, _c.sqlSave, _c.mutation, _c.hooks)
 }
 
@@ -94,14 +85,6 @@ func (_c *RepoCreate) Exec(ctx context.Context) error {
 func (_c *RepoCreate) ExecX(ctx context.Context) {
 	if err := _c.Exec(ctx); err != nil {
 		panic(err)
-	}
-}
-
-// defaults sets the default values of the builder before save.
-func (_c *RepoCreate) defaults() {
-	if _, ok := _c.mutation.EnabledAt(); !ok {
-		v := repo.DefaultEnabledAt()
-		_c.mutation.SetEnabledAt(v)
 	}
 }
 
@@ -196,7 +179,6 @@ func (_c *RepoCreateBulk) Save(ctx context.Context) ([]*Repo, error) {
 	for i := range _c.builders {
 		func(i int, root context.Context) {
 			builder := _c.builders[i]
-			builder.defaults()
 			var mut Mutator = MutateFunc(func(ctx context.Context, m Mutation) (Value, error) {
 				mutation, ok := m.(*RepoMutation)
 				if !ok {

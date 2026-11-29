@@ -6,13 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
+	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // RunUpdate is the builder for updating Run entities.
@@ -78,13 +78,13 @@ func (_u *RunUpdate) AddAttempt(v int) *RunUpdate {
 }
 
 // SetStartedAt sets the "started_at" field.
-func (_u *RunUpdate) SetStartedAt(v time.Time) *RunUpdate {
+func (_u *RunUpdate) SetStartedAt(v types.UnixTime) *RunUpdate {
 	_u.mutation.SetStartedAt(v)
 	return _u
 }
 
 // SetNillableStartedAt sets the "started_at" field if the given value is not nil.
-func (_u *RunUpdate) SetNillableStartedAt(v *time.Time) *RunUpdate {
+func (_u *RunUpdate) SetNillableStartedAt(v *types.UnixTime) *RunUpdate {
 	if v != nil {
 		_u.SetStartedAt(*v)
 	}
@@ -92,13 +92,13 @@ func (_u *RunUpdate) SetNillableStartedAt(v *time.Time) *RunUpdate {
 }
 
 // SetFinishedAt sets the "finished_at" field.
-func (_u *RunUpdate) SetFinishedAt(v time.Time) *RunUpdate {
+func (_u *RunUpdate) SetFinishedAt(v types.UnixTime) *RunUpdate {
 	_u.mutation.SetFinishedAt(v)
 	return _u
 }
 
 // SetNillableFinishedAt sets the "finished_at" field if the given value is not nil.
-func (_u *RunUpdate) SetNillableFinishedAt(v *time.Time) *RunUpdate {
+func (_u *RunUpdate) SetNillableFinishedAt(v *types.UnixTime) *RunUpdate {
 	if v != nil {
 		_u.SetFinishedAt(*v)
 	}
@@ -305,13 +305,13 @@ func (_u *RunUpdateOne) AddAttempt(v int) *RunUpdateOne {
 }
 
 // SetStartedAt sets the "started_at" field.
-func (_u *RunUpdateOne) SetStartedAt(v time.Time) *RunUpdateOne {
+func (_u *RunUpdateOne) SetStartedAt(v types.UnixTime) *RunUpdateOne {
 	_u.mutation.SetStartedAt(v)
 	return _u
 }
 
 // SetNillableStartedAt sets the "started_at" field if the given value is not nil.
-func (_u *RunUpdateOne) SetNillableStartedAt(v *time.Time) *RunUpdateOne {
+func (_u *RunUpdateOne) SetNillableStartedAt(v *types.UnixTime) *RunUpdateOne {
 	if v != nil {
 		_u.SetStartedAt(*v)
 	}
@@ -319,13 +319,13 @@ func (_u *RunUpdateOne) SetNillableStartedAt(v *time.Time) *RunUpdateOne {
 }
 
 // SetFinishedAt sets the "finished_at" field.
-func (_u *RunUpdateOne) SetFinishedAt(v time.Time) *RunUpdateOne {
+func (_u *RunUpdateOne) SetFinishedAt(v types.UnixTime) *RunUpdateOne {
 	_u.mutation.SetFinishedAt(v)
 	return _u
 }
 
 // SetNillableFinishedAt sets the "finished_at" field if the given value is not nil.
-func (_u *RunUpdateOne) SetNillableFinishedAt(v *time.Time) *RunUpdateOne {
+func (_u *RunUpdateOne) SetNillableFinishedAt(v *types.UnixTime) *RunUpdateOne {
 	if v != nil {
 		_u.SetFinishedAt(*v)
 	}
