@@ -415,7 +415,7 @@ func (s *Server) handleEnable(w http.ResponseWriter, r *http.Request) {
 		Int64("hook", hook.ID).
 		Msg("repository enabled")
 	// Run once right away so onboarding PRs appear without waiting for an event.
-	if err := s.sched.Enqueue(r.Context(), fullName, "enable", true); err != nil {
+	if err := s.sched.Enqueue(r.Context(), fullName, "enable", "", true); err != nil {
 		logger.Error().Err(err).Str("repo", fullName).Msg("queue initial run")
 	}
 	redirectAfterForm(w, r, "/repos")
@@ -522,7 +522,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "repository is not enabled")
 		return
 	}
-	if err := s.sched.Enqueue(r.Context(), fullName, "manual", true); err != nil {
+	if err := s.sched.Enqueue(r.Context(), fullName, "manual", "", true); err != nil {
 		writeError(w, http.StatusInternalServerError, "queue run: "+err.Error())
 		return
 	}
@@ -720,7 +720,13 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.sched.Enqueue(r.Context(), repo.FullName, event, false); err != nil {
+	// Only a push to the default branch names a commit to report the run's
+	// status on. Other triggers report on the default branch head instead.
+	sha := ""
+	if event == "push" {
+		sha = payload.After
+	}
+	if err := s.sched.Enqueue(r.Context(), repo.FullName, event, sha, false); err != nil {
 		logger.Error().Err(err).Str("repo", repo.FullName).Msg("queue webhook run")
 		http.Error(w, "queue run", http.StatusInternalServerError)
 		return

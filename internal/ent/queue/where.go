@@ -64,6 +64,11 @@ func Trigger(v string) predicate.Queue {
 	return predicate.Queue(sql.FieldEQ(FieldTrigger, v))
 }
 
+// Sha applies equality check predicate on the "sha" field. It's identical to ShaEQ.
+func Sha(v string) predicate.Queue {
+	return predicate.Queue(sql.FieldEQ(FieldSha, v))
+}
+
 // DueAt applies equality check predicate on the "due_at" field. It's identical to DueAtEQ.
 func DueAt(v types.UnixMilli) predicate.Queue {
 	return predicate.Queue(sql.FieldEQ(FieldDueAt, v))
@@ -167,6 +172,71 @@ func TriggerEqualFold(v string) predicate.Queue {
 // TriggerContainsFold applies the ContainsFold predicate on the "trigger" field.
 func TriggerContainsFold(v string) predicate.Queue {
 	return predicate.Queue(sql.FieldContainsFold(FieldTrigger, v))
+}
+
+// ShaEQ applies the EQ predicate on the "sha" field.
+func ShaEQ(v string) predicate.Queue {
+	return predicate.Queue(sql.FieldEQ(FieldSha, v))
+}
+
+// ShaNEQ applies the NEQ predicate on the "sha" field.
+func ShaNEQ(v string) predicate.Queue {
+	return predicate.Queue(sql.FieldNEQ(FieldSha, v))
+}
+
+// ShaIn applies the In predicate on the "sha" field.
+func ShaIn(vs ...string) predicate.Queue {
+	return predicate.Queue(sql.FieldIn(FieldSha, vs...))
+}
+
+// ShaNotIn applies the NotIn predicate on the "sha" field.
+func ShaNotIn(vs ...string) predicate.Queue {
+	return predicate.Queue(sql.FieldNotIn(FieldSha, vs...))
+}
+
+// ShaGT applies the GT predicate on the "sha" field.
+func ShaGT(v string) predicate.Queue {
+	return predicate.Queue(sql.FieldGT(FieldSha, v))
+}
+
+// ShaGTE applies the GTE predicate on the "sha" field.
+func ShaGTE(v string) predicate.Queue {
+	return predicate.Queue(sql.FieldGTE(FieldSha, v))
+}
+
+// ShaLT applies the LT predicate on the "sha" field.
+func ShaLT(v string) predicate.Queue {
+	return predicate.Queue(sql.FieldLT(FieldSha, v))
+}
+
+// ShaLTE applies the LTE predicate on the "sha" field.
+func ShaLTE(v string) predicate.Queue {
+	return predicate.Queue(sql.FieldLTE(FieldSha, v))
+}
+
+// ShaContains applies the Contains predicate on the "sha" field.
+func ShaContains(v string) predicate.Queue {
+	return predicate.Queue(sql.FieldContains(FieldSha, v))
+}
+
+// ShaHasPrefix applies the HasPrefix predicate on the "sha" field.
+func ShaHasPrefix(v string) predicate.Queue {
+	return predicate.Queue(sql.FieldHasPrefix(FieldSha, v))
+}
+
+// ShaHasSuffix applies the HasSuffix predicate on the "sha" field.
+func ShaHasSuffix(v string) predicate.Queue {
+	return predicate.Queue(sql.FieldHasSuffix(FieldSha, v))
+}
+
+// ShaEqualFold applies the EqualFold predicate on the "sha" field.
+func ShaEqualFold(v string) predicate.Queue {
+	return predicate.Queue(sql.FieldEqualFold(FieldSha, v))
+}
+
+// ShaContainsFold applies the ContainsFold predicate on the "sha" field.
+func ShaContainsFold(v string) predicate.Queue {
+	return predicate.Queue(sql.FieldContainsFold(FieldSha, v))
 }
 
 // DueAtEQ applies the EQ predicate on the "due_at" field.

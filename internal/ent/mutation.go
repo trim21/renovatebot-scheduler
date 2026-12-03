@@ -40,6 +40,7 @@ type QueueMutation struct {
 	typ           string
 	id            *int
 	trigger       *string
+	sha           *string
 	due_at        *types.UnixMilli
 	claimed_by    *string
 	claimed_at    *types.UnixMilli
@@ -220,6 +221,42 @@ func (m *QueueMutation) OldTrigger(ctx context.Context) (v string, err error) {
 // ResetTrigger resets all changes to the "trigger" field.
 func (m *QueueMutation) ResetTrigger() {
 	m.trigger = nil
+}
+
+// SetSha sets the "sha" field.
+func (m *QueueMutation) SetSha(s string) {
+	m.sha = &s
+}
+
+// Sha returns the value of the "sha" field in the mutation.
+func (m *QueueMutation) Sha() (r string, exists bool) {
+	v := m.sha
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSha returns the old "sha" field's value of the Queue entity.
+// If the Queue object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *QueueMutation) OldSha(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSha is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSha requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSha: %w", err)
+	}
+	return oldValue.Sha, nil
+}
+
+// ResetSha resets all changes to the "sha" field.
+func (m *QueueMutation) ResetSha() {
+	m.sha = nil
 }
 
 // SetDueAt sets the "due_at" field.
@@ -427,12 +464,15 @@ func (m *QueueMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *QueueMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 7)
 	if m.repo != nil {
 		fields = append(fields, queue.FieldRepoID)
 	}
 	if m.trigger != nil {
 		fields = append(fields, queue.FieldTrigger)
+	}
+	if m.sha != nil {
+		fields = append(fields, queue.FieldSha)
 	}
 	if m.due_at != nil {
 		fields = append(fields, queue.FieldDueAt)
@@ -458,6 +498,8 @@ func (m *QueueMutation) Field(name string) (ent.Value, bool) {
 		return m.RepoID()
 	case queue.FieldTrigger:
 		return m.Trigger()
+	case queue.FieldSha:
+		return m.Sha()
 	case queue.FieldDueAt:
 		return m.DueAt()
 	case queue.FieldClaimedBy:
@@ -479,6 +521,8 @@ func (m *QueueMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldRepoID(ctx)
 	case queue.FieldTrigger:
 		return m.OldTrigger(ctx)
+	case queue.FieldSha:
+		return m.OldSha(ctx)
 	case queue.FieldDueAt:
 		return m.OldDueAt(ctx)
 	case queue.FieldClaimedBy:
@@ -509,6 +553,13 @@ func (m *QueueMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetTrigger(v)
+		return nil
+	case queue.FieldSha:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSha(v)
 		return nil
 	case queue.FieldDueAt:
 		v, ok := value.(types.UnixMilli)
@@ -595,6 +646,9 @@ func (m *QueueMutation) ResetField(name string) error {
 		return nil
 	case queue.FieldTrigger:
 		m.ResetTrigger()
+		return nil
+	case queue.FieldSha:
+		m.ResetSha()
 		return nil
 	case queue.FieldDueAt:
 		m.ResetDueAt()

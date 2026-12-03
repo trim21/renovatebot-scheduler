@@ -78,7 +78,7 @@ func Run(ctx context.Context) error {
 		cancel()
 	}
 
-	scheduler := NewScheduler(ctx, cfg, store, executor)
+	scheduler := NewScheduler(ctx, cfg, store, executor, newCommitStatusReporter(forgejo, cfg.RenovateToken, cfg.BaseURL))
 	auth := NewAuth(ctx, cfg, forgejo, store)
 	server := NewServer(cfg, store, forgejo, auth, scheduler, botUser)
 

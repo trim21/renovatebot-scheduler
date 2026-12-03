@@ -22,6 +22,8 @@ type Queue struct {
 	RepoID int `json:"repo_id,omitempty"`
 	// Trigger holds the value of the "trigger" field.
 	Trigger string `json:"trigger,omitempty"`
+	// commit the run reports its status on, empty means the default branch head
+	Sha string `json:"sha,omitempty"`
 	// earliest time the run may start
 	DueAt types.UnixMilli `json:"due_at,omitempty"`
 	// scheduler instance running the row, empty while pending
@@ -65,7 +67,7 @@ func (*Queue) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case queue.FieldID, queue.FieldRepoID:
 			values[i] = new(sql.NullInt64)
-		case queue.FieldTrigger, queue.FieldClaimedBy:
+		case queue.FieldTrigger, queue.FieldSha, queue.FieldClaimedBy:
 			values[i] = new(sql.NullString)
 		case queue.FieldDueAt, queue.FieldClaimedAt:
 			values[i] = new(types.UnixMilli)
@@ -101,6 +103,12 @@ func (_m *Queue) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field trigger", values[i])
 			} else if value.Valid {
 				_m.Trigger = value.String
+			}
+		case queue.FieldSha:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field sha", values[i])
+			} else if value.Valid {
+				_m.Sha = value.String
 			}
 		case queue.FieldDueAt:
 			if value, ok := values[i].(*types.UnixMilli); !ok {
@@ -172,6 +180,9 @@ func (_m *Queue) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("trigger=")
 	builder.WriteString(_m.Trigger)
+	builder.WriteString(", ")
+	builder.WriteString("sha=")
+	builder.WriteString(_m.Sha)
 	builder.WriteString(", ")
 	builder.WriteString("due_at=")
 	builder.WriteString(fmt.Sprintf("%v", _m.DueAt))

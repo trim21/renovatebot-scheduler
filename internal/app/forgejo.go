@@ -46,6 +46,21 @@ type ForgejoHook struct {
 	URL string `json:"url"`
 }
 
+// forgejoBranch is the subset of the Forgejo branch schema this service reads.
+type forgejoBranch struct {
+	Commit struct {
+		ID string `json:"id"`
+	} `json:"commit"`
+}
+
+// createCommitStatusOption holds the fields of a commit status this service sets.
+type createCommitStatusOption struct {
+	State       string `json:"state"`
+	Context     string `json:"context,omitempty"`
+	Description string `json:"description,omitempty"`
+	TargetURL   string `json:"target_url,omitempty"`
+}
+
 type createHookOption struct {
 	Type   string            `json:"type"`
 	Active bool              `json:"active"`
@@ -110,6 +125,27 @@ func (c *ForgejoClient) DeleteHook(ctx context.Context, token, fullName string, 
 		return nil
 	}
 	return checkResponse(resp)
+}
+
+// BranchHead returns the commit a branch currently points at.
+func (c *ForgejoClient) BranchHead(ctx context.Context, token, fullName, branch string) (string, error) {
+	b, err := forgejoRequest[forgejoBranch](c, ctx, http.MethodGet,
+		repoPath(fullName)+"/branches/"+url.PathEscape(branch), token, nil, nil)
+	if err != nil {
+		return "", err
+	}
+	if b.Commit.ID == "" {
+		return "", fmt.Errorf("branch %s of %s has no commit", branch, fullName)
+	}
+	return b.Commit.ID, nil
+}
+
+// CreateCommitStatus attaches a commit status to sha. Forgejo shows it as a
+// check on the commit and the branch page.
+func (c *ForgejoClient) CreateCommitStatus(ctx context.Context, token, fullName, sha string, opt createCommitStatusOption) error {
+	_, err := forgejoRequest[struct{}](c, ctx, http.MethodPost,
+		repoPath(fullName)+"/statuses/"+url.PathEscape(sha), token, opt, nil)
+	return err
 }
 
 func repoPath(fullName string) string {

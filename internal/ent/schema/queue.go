@@ -21,6 +21,9 @@ func (Queue) Fields() []ent.Field {
 	return []ent.Field{
 		field.Int("repo_id"),
 		field.String("trigger"),
+		field.String("sha").
+			Default("").
+			Comment("commit the run reports its status on, empty means the default branch head"),
 		field.Time("due_at").
 			GoType(types.UnixMilli{}).
 			Comment("earliest time the run may start"),

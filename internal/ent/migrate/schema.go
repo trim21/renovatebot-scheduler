@@ -12,6 +12,7 @@ var (
 	QueuesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
 		{Name: "trigger", Type: field.TypeString},
+		{Name: "sha", Type: field.TypeString, Default: ""},
 		{Name: "due_at", Type: field.TypeTime},
 		{Name: "claimed_by", Type: field.TypeString, Default: ""},
 		{Name: "claimed_at", Type: field.TypeTime},
@@ -26,7 +27,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "queues_repos_queue",
-				Columns:    []*schema.Column{QueuesColumns[6]},
+				Columns:    []*schema.Column{QueuesColumns[7]},
 				RefColumns: []*schema.Column{ReposColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -35,7 +36,7 @@ var (
 			{
 				Name:    "queue_due_at",
 				Unique:  false,
-				Columns: []*schema.Column{QueuesColumns[2]},
+				Columns: []*schema.Column{QueuesColumns[3]},
 			},
 		},
 	}

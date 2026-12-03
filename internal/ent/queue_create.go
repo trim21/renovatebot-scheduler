@@ -33,6 +33,20 @@ func (_c *QueueCreate) SetTrigger(v string) *QueueCreate {
 	return _c
 }
 
+// SetSha sets the "sha" field.
+func (_c *QueueCreate) SetSha(v string) *QueueCreate {
+	_c.mutation.SetSha(v)
+	return _c
+}
+
+// SetNillableSha sets the "sha" field if the given value is not nil.
+func (_c *QueueCreate) SetNillableSha(v *string) *QueueCreate {
+	if v != nil {
+		_c.SetSha(*v)
+	}
+	return _c
+}
+
 // SetDueAt sets the "due_at" field.
 func (_c *QueueCreate) SetDueAt(v types.UnixMilli) *QueueCreate {
 	_c.mutation.SetDueAt(v)
@@ -113,6 +127,10 @@ func (_c *QueueCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *QueueCreate) defaults() {
+	if _, ok := _c.mutation.Sha(); !ok {
+		v := queue.DefaultSha
+		_c.mutation.SetSha(v)
+	}
 	if _, ok := _c.mutation.ClaimedBy(); !ok {
 		v := queue.DefaultClaimedBy
 		_c.mutation.SetClaimedBy(v)
@@ -130,6 +148,9 @@ func (_c *QueueCreate) check() error {
 	}
 	if _, ok := _c.mutation.Trigger(); !ok {
 		return &ValidationError{Name: "trigger", err: errors.New(`ent: missing required field "Queue.trigger"`)}
+	}
+	if _, ok := _c.mutation.Sha(); !ok {
+		return &ValidationError{Name: "sha", err: errors.New(`ent: missing required field "Queue.sha"`)}
 	}
 	if _, ok := _c.mutation.DueAt(); !ok {
 		return &ValidationError{Name: "due_at", err: errors.New(`ent: missing required field "Queue.due_at"`)}
@@ -175,6 +196,10 @@ func (_c *QueueCreate) createSpec() (*Queue, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Trigger(); ok {
 		_spec.SetField(queue.FieldTrigger, field.TypeString, value)
 		_node.Trigger = value
+	}
+	if value, ok := _c.mutation.Sha(); ok {
+		_spec.SetField(queue.FieldSha, field.TypeString, value)
+		_node.Sha = value
 	}
 	if value, ok := _c.mutation.DueAt(); ok {
 		_spec.SetField(queue.FieldDueAt, field.TypeTime, value)

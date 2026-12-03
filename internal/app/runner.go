@@ -114,8 +114,11 @@ func (e *executor) Prepare(ctx context.Context, log io.Writer) error {
 }
 
 func (e *executor) Run(ctx context.Context, req runner.RunRequest) runner.RunResult {
-	runID := newRunID()
-	req.RunID = runID
+	runID := req.RunID
+	if runID == "" {
+		runID = newRunID()
+		req.RunID = runID
+	}
 
 	started := time.Now()
 	logWriter := &tailWriter{max: maxLogBytes}

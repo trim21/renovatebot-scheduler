@@ -29,7 +29,7 @@ func (s *Scheduler) queueStaleRepos() {
 		if _, ok := pending[repo.FullName]; ok {
 			continue
 		}
-		if err := s.Enqueue(ctx, repo.FullName, "schedule", true); err != nil {
+		if err := s.Enqueue(ctx, repo.FullName, "schedule", "", true); err != nil {
 			logger.Error().Err(err).Str("repo", repo.FullName).Msg("queue scheduled run")
 			continue
 		}

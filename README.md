@@ -35,6 +35,9 @@ Forgejo ──webhook──▶ /webhook/{token} ──▶ signature ──▶ de
   across different repositories.
 - **Retries.** Failed runs are retried `MAX_RETRIES` times with linear `RETRY_BACKOFF` backoff. A
   non-zero exit code means Renovate failed; a run error means it could not execute at all.
+- **Commit status.** A run reports its outcome as a Forgejo commit status with context `renovate`:
+  on the pushed commit for a default-branch push, or on the default branch head for manual and
+  scheduled runs. The status links to the run page; Forgejo shows the latest status per context.
 
 ## Trigger rules
 
@@ -199,8 +202,8 @@ Everything lives in `DATA_DIR/scheduler.db` (SQLite, WAL mode):
 - `repos` — repositories with their webhook id, secret and who enabled them. Disabling removes the
   webhook and stops scheduling but keeps the row and its run history; deleting removes the row and
   cascades to its runs.
-- `queue` — at most one pending run per repository: trigger, due time, and which instance claimed
-  it.
+- `queue` — at most one pending run per repository: trigger, due time, the commit a push event
+  reports its status on, and which instance claimed it.
 - `runs` — one row per run, referencing its repository: trigger, attempt, timings, exit code, error,
   and the captured log.
 

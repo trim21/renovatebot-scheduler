@@ -17,10 +17,10 @@ func TestStoreQueueDeduplicates(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 
-	if err := store.ScheduleRun(ctx, "owner/repo", "push", now); err != nil {
+	if err := store.ScheduleRun(ctx, "owner/repo", "push", "", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ScheduleRun(ctx, "owner/repo", "pull_request", now.Add(time.Minute)); err != nil {
+	if err := store.ScheduleRun(ctx, "owner/repo", "pull_request", "", now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -57,7 +57,7 @@ func TestStoreClaimDue(t *testing.T) {
 	now := time.Now()
 
 	// Not due yet.
-	if err := store.ScheduleRun(ctx, "owner/repo", "push", now.Add(time.Hour)); err != nil {
+	if err := store.ScheduleRun(ctx, "owner/repo", "push", "", now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	claimed, err := store.ClaimDue(ctx, "instance-a", 10)
@@ -69,7 +69,7 @@ func TestStoreClaimDue(t *testing.T) {
 	}
 
 	// ScheduleRun with an earlier due time makes it due now.
-	if err := store.ScheduleRun(ctx, "owner/repo", "push", now.Add(-time.Second)); err != nil {
+	if err := store.ScheduleRun(ctx, "owner/repo", "push", "", now.Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	claimed, err = store.ClaimDue(ctx, "instance-a", 10)
@@ -90,7 +90,7 @@ func TestStoreClaimDue(t *testing.T) {
 	}
 
 	// An event during the run marks it for exactly one more run.
-	if err := store.ScheduleRun(ctx, "owner/repo", "push", now); err != nil {
+	if err := store.ScheduleRun(ctx, "owner/repo", "push", "", now); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.FinishQueue(ctx, claimed[0].ID, "instance-a"); err != nil {
@@ -118,7 +118,7 @@ func TestStoreFinishQueueDeletesRow(t *testing.T) {
 
 	putRepo(t, store, "owner/repo")
 	ctx := context.Background()
-	if err := store.ScheduleRun(ctx, "owner/repo", "push", time.Now().Add(-time.Second)); err != nil {
+	if err := store.ScheduleRun(ctx, "owner/repo", "push", "", time.Now().Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	claimed, err := store.ClaimDue(ctx, "instance-a", 1)
@@ -149,7 +149,7 @@ func TestStoreReclaimsStaleClaims(t *testing.T) {
 
 	putRepo(t, store, "owner/repo")
 	ctx := context.Background()
-	if err := store.ScheduleRun(ctx, "owner/repo", "push", time.Now().Add(-time.Second)); err != nil {
+	if err := store.ScheduleRun(ctx, "owner/repo", "push", "", time.Now().Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	claimed, err := store.ClaimDue(ctx, "instance-a", 1)
@@ -192,7 +192,7 @@ func TestStoreClearQueue(t *testing.T) {
 
 	putRepo(t, store, "owner/repo")
 	ctx := context.Background()
-	if err := store.ScheduleRun(ctx, "owner/repo", "push", time.Now()); err != nil {
+	if err := store.ScheduleRun(ctx, "owner/repo", "push", "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.ClearQueue(ctx, "owner/repo"); err != nil {
@@ -220,7 +220,7 @@ func TestStoreDeletingRepoDropsQueue(t *testing.T) {
 
 	putRepo(t, store, "owner/repo")
 	ctx := context.Background()
-	if err := store.ScheduleRun(ctx, "owner/repo", "push", time.Now()); err != nil {
+	if err := store.ScheduleRun(ctx, "owner/repo", "push", "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Delete(context.Background(), "owner/repo"); err != nil {

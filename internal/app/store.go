@@ -13,6 +13,7 @@ import (
 
 	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
+	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	_ "modernc.org/sqlite"
 
@@ -550,5 +551,5 @@ func randomToken(n int) string {
 }
 
 func newRunID() string {
-	return time.Now().UTC().Format("20060102T150405") + "-" + randomToken(3)
+	return uuid.Must(uuid.NewV7()).String()
 }

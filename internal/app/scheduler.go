@@ -35,6 +35,7 @@ const (
 type Scheduler struct {
 	store    *Store
 	executor Executor
+	status   *commitStatusReporter
 	instance string
 
 	debounce         time.Duration
@@ -53,11 +54,12 @@ type Scheduler struct {
 	wg        sync.WaitGroup
 }
 
-func NewScheduler(ctx context.Context, cfg *Config, store *Store, executor Executor) *Scheduler {
+func NewScheduler(ctx context.Context, cfg *Config, store *Store, executor Executor, status *commitStatusReporter) *Scheduler {
 	runCtx, runCancel := context.WithCancel(ctx)
 	s := &Scheduler{
 		store:            store,
 		executor:         executor,
+		status:           status,
 		instance:         randomToken(8),
 		debounce:         cfg.Debounce,
 		scheduleInterval: cfg.ScheduleInterval,
@@ -75,8 +77,10 @@ func NewScheduler(ctx context.Context, cfg *Config, store *Store, executor Execu
 	return s
 }
 
-// Enqueue records that repo needs a run. urgent skips the debounce window.
-func (s *Scheduler) Enqueue(ctx context.Context, repo, trigger string, urgent bool) error {
+// Enqueue records that repo needs a run. urgent skips the debounce window. A
+// non-empty sha is the commit the run reports its status on; callers that have
+// no commit (manual and scheduled runs) pass an empty one.
+func (s *Scheduler) Enqueue(ctx context.Context, repo, trigger, sha string, urgent bool) error {
 	select {
 	case <-s.stopCh:
 		return errors.New("scheduler is stopping")
@@ -87,7 +91,7 @@ func (s *Scheduler) Enqueue(ctx context.Context, repo, trigger string, urgent bo
 	if !urgent {
 		dueAt = dueAt.Add(s.debounce)
 	}
-	if err := s.store.ScheduleRun(ctx, repo, trigger, dueAt); err != nil {
+	if err := s.store.ScheduleRun(ctx, repo, trigger, sha, dueAt); err != nil {
 		return err
 	}
 	s.wake()
@@ -198,8 +202,22 @@ func (s *Scheduler) execute(entry QueueEntry) {
 	stopHeartbeat := s.heartbeat(entry.ID)
 	defer stopHeartbeat()
 
+	runID := newRunID()
+	sha := ""
+	if s.status != nil {
+		sha = s.status.targetSHA(s.runCtx, entry.Repo, entry.DefaultBranch, entry.SHA)
+		s.status.report(s.runCtx, entry.Repo, sha, "pending", "Renovate is running", runID)
+	}
+
+	var result runner.RunResult
 	for attempt := 1; attempt <= s.retries+1; attempt++ {
-		result := s.executor.Run(s.runCtx, runner.RunRequest{
+		// Each attempt is its own run record, so a retry needs a new id. The
+		// first one also backs the pending commit status.
+		if attempt > 1 {
+			runID = newRunID()
+		}
+		result = s.executor.Run(s.runCtx, runner.RunRequest{
+			RunID:   runID,
 			Repo:    entry.Repo,
 			Trigger: entry.Trigger,
 			Attempt: attempt,
@@ -229,6 +247,10 @@ func (s *Scheduler) execute(entry QueueEntry) {
 	if err := s.store.FinishQueue(finishCtx, entry.ID, s.instance); err != nil {
 		logger.Error().Err(err).Str("repo", entry.Repo).Msg("finish pending run")
 		return
+	}
+	if s.status != nil {
+		state, description := statusState(result)
+		s.status.report(finishCtx, entry.Repo, sha, state, description, runID)
 	}
 	s.wake()
 }

@@ -57,6 +57,20 @@ func (_u *QueueUpdate) SetNillableTrigger(v *string) *QueueUpdate {
 	return _u
 }
 
+// SetSha sets the "sha" field.
+func (_u *QueueUpdate) SetSha(v string) *QueueUpdate {
+	_u.mutation.SetSha(v)
+	return _u
+}
+
+// SetNillableSha sets the "sha" field if the given value is not nil.
+func (_u *QueueUpdate) SetNillableSha(v *string) *QueueUpdate {
+	if v != nil {
+		_u.SetSha(*v)
+	}
+	return _u
+}
+
 // SetDueAt sets the "due_at" field.
 func (_u *QueueUpdate) SetDueAt(v types.UnixMilli) *QueueUpdate {
 	_u.mutation.SetDueAt(v)
@@ -179,6 +193,9 @@ func (_u *QueueUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.Trigger(); ok {
 		_spec.SetField(queue.FieldTrigger, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.Sha(); ok {
+		_spec.SetField(queue.FieldSha, field.TypeString, value)
+	}
 	if value, ok := _u.mutation.DueAt(); ok {
 		_spec.SetField(queue.FieldDueAt, field.TypeTime, value)
 	}
@@ -264,6 +281,20 @@ func (_u *QueueUpdateOne) SetTrigger(v string) *QueueUpdateOne {
 func (_u *QueueUpdateOne) SetNillableTrigger(v *string) *QueueUpdateOne {
 	if v != nil {
 		_u.SetTrigger(*v)
+	}
+	return _u
+}
+
+// SetSha sets the "sha" field.
+func (_u *QueueUpdateOne) SetSha(v string) *QueueUpdateOne {
+	_u.mutation.SetSha(v)
+	return _u
+}
+
+// SetNillableSha sets the "sha" field if the given value is not nil.
+func (_u *QueueUpdateOne) SetNillableSha(v *string) *QueueUpdateOne {
+	if v != nil {
+		_u.SetSha(*v)
 	}
 	return _u
 }
@@ -419,6 +450,9 @@ func (_u *QueueUpdateOne) sqlSave(ctx context.Context) (_node *Queue, err error)
 	}
 	if value, ok := _u.mutation.Trigger(); ok {
 		_spec.SetField(queue.FieldTrigger, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Sha(); ok {
+		_spec.SetField(queue.FieldSha, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.DueAt(); ok {
 		_spec.SetField(queue.FieldDueAt, field.TypeTime, value)

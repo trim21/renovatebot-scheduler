@@ -14,11 +14,15 @@ import (
 
 // QueueEntry is one pending run waiting for a scheduler instance to pick it up.
 type QueueEntry struct {
-	ID      int
-	Repo    string
-	Trigger string
-	DueAt   time.Time
-	Rerun   bool
+	ID            int
+	Repo          string
+	DefaultBranch string
+	Trigger       string
+	// SHA is the commit the run reports its status on. Empty means the default
+	// branch head at the time the run starts.
+	SHA   string
+	DueAt time.Time
+	Rerun bool
 }
 
 // QueueState is the queue state of one repository: pending when it waits for a
@@ -31,8 +35,10 @@ type QueueState struct {
 
 // ScheduleRun records that repo needs a run. The repository keeps a single
 // queue row: a pending row moves its due time and trigger, a row that is
-// already running is marked for one more run afterwards.
-func (s *Store) ScheduleRun(ctx context.Context, fullName, trigger string, dueAt time.Time) error {
+// already running is marked for one more run afterwards. A non-empty sha is
+// the commit the run reports its status on; an empty one keeps the sha already
+// queued, so a push event is not forgotten by a later manual or scheduled one.
+func (s *Store) ScheduleRun(ctx context.Context, fullName, trigger, sha string, dueAt time.Time) error {
 	repoID, err := s.repoID(ctx, fullName)
 	if err != nil {
 		return err
@@ -40,7 +46,7 @@ func (s *Store) ScheduleRun(ctx context.Context, fullName, trigger string, dueAt
 
 	var errUpdate error
 	for attempt := 0; attempt < 2; attempt++ {
-		n, err := s.updateQueue(ctx, repoID, trigger, dueAt)
+		n, err := s.updateQueue(ctx, repoID, trigger, sha, dueAt)
 		if err != nil {
 			return err
 		}
@@ -53,6 +59,7 @@ func (s *Store) ScheduleRun(ctx context.Context, fullName, trigger string, dueAt
 		_, err = s.client.Queue.Create().
 			SetRepoID(repoID).
 			SetTrigger(trigger).
+			SetSha(sha).
 			SetDueAt(types.UnixMilli(dueAt)).
 			SetClaimedAt(types.UnixMilli{}).
 			Save(ctx)
@@ -65,7 +72,7 @@ func (s *Store) ScheduleRun(ctx context.Context, fullName, trigger string, dueAt
 	return fmt.Errorf("queue run for %s: %w", fullName, errUpdate)
 }
 
-func (s *Store) updateQueue(ctx context.Context, repoID int, trigger string, dueAt time.Time) (int, error) {
+func (s *Store) updateQueue(ctx context.Context, repoID int, trigger, sha string, dueAt time.Time) (int, error) {
 	pending := s.client.Queue.Update().
 		Where(queue.RepoIDEQ(repoID), queue.ClaimedByEQ("")).
 		SetDueAt(types.UnixMilli(dueAt))
@@ -75,6 +82,10 @@ func (s *Store) updateQueue(ctx context.Context, repoID int, trigger string, due
 	if trigger != "" {
 		pending = pending.SetTrigger(trigger)
 		running = running.SetTrigger(trigger)
+	}
+	if sha != "" {
+		pending = pending.SetSha(sha)
+		running = running.SetSha(sha)
 	}
 
 	pendingCount, err := pending.Save(ctx)
@@ -118,11 +129,13 @@ func (s *Store) ClaimDue(ctx context.Context, instance string, limit int) ([]Que
 		entry := QueueEntry{
 			ID:      row.ID,
 			Trigger: row.Trigger,
+			SHA:     row.Sha,
 			DueAt:   row.DueAt.Time(),
 			Rerun:   row.Rerun,
 		}
 		if row.Edges.Repo != nil {
 			entry.Repo = row.Edges.Repo.FullName
+			entry.DefaultBranch = row.Edges.Repo.DefaultBranch
 		}
 		claimed = append(claimed, entry)
 	}

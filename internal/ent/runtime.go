@@ -15,12 +15,16 @@ import (
 func init() {
 	queueFields := schema.Queue{}.Fields()
 	_ = queueFields
+	// queueDescSha is the schema descriptor for sha field.
+	queueDescSha := queueFields[2].Descriptor()
+	// queue.DefaultSha holds the default value on creation for the sha field.
+	queue.DefaultSha = queueDescSha.Default.(string)
 	// queueDescClaimedBy is the schema descriptor for claimed_by field.
-	queueDescClaimedBy := queueFields[3].Descriptor()
+	queueDescClaimedBy := queueFields[4].Descriptor()
 	// queue.DefaultClaimedBy holds the default value on creation for the claimed_by field.
 	queue.DefaultClaimedBy = queueDescClaimedBy.Default.(string)
 	// queueDescRerun is the schema descriptor for rerun field.
-	queueDescRerun := queueFields[5].Descriptor()
+	queueDescRerun := queueFields[6].Descriptor()
 	// queue.DefaultRerun holds the default value on creation for the rerun field.
 	queue.DefaultRerun = queueDescRerun.Default.(bool)
 	repoFields := schema.Repo{}.Fields()

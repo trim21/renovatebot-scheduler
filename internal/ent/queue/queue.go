@@ -16,6 +16,8 @@ const (
 	FieldRepoID = "repo_id"
 	// FieldTrigger holds the string denoting the trigger field in the database.
 	FieldTrigger = "trigger"
+	// FieldSha holds the string denoting the sha field in the database.
+	FieldSha = "sha"
 	// FieldDueAt holds the string denoting the due_at field in the database.
 	FieldDueAt = "due_at"
 	// FieldClaimedBy holds the string denoting the claimed_by field in the database.
@@ -42,6 +44,7 @@ var Columns = []string{
 	FieldID,
 	FieldRepoID,
 	FieldTrigger,
+	FieldSha,
 	FieldDueAt,
 	FieldClaimedBy,
 	FieldClaimedAt,
@@ -59,6 +62,8 @@ func ValidColumn(column string) bool {
 }
 
 var (
+	// DefaultSha holds the default value on creation for the "sha" field.
+	DefaultSha string
 	// DefaultClaimedBy holds the default value on creation for the "claimed_by" field.
 	DefaultClaimedBy string
 	// DefaultRerun holds the default value on creation for the "rerun" field.
@@ -81,6 +86,11 @@ func ByRepoID(opts ...sql.OrderTermOption) OrderOption {
 // ByTrigger orders the results by the trigger field.
 func ByTrigger(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTrigger, opts...).ToFunc()
+}
+
+// BySha orders the results by the sha field.
+func BySha(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSha, opts...).ToFunc()
 }
 
 // ByDueAt orders the results by the due_at field.

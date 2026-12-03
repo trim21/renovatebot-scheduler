@@ -81,7 +81,7 @@ func newTestStore(t *testing.T) *Store {
 // soon as it starts.
 func startTestScheduler(t *testing.T, store *Store, backend runner.Runner, cfg Config) *Scheduler {
 	t.Helper()
-	scheduler := NewScheduler(context.Background(), &cfg, store, newExecutor(backend, store, time.Minute))
+	scheduler := NewScheduler(context.Background(), &cfg, store, newExecutor(backend, store, time.Minute), nil)
 	t.Cleanup(func() { scheduler.Stop(2 * time.Second) })
 	return scheduler
 }
@@ -99,7 +99,7 @@ func TestSchedulerCoalescesBurst(t *testing.T) {
 	putRepo(t, store, "owner/repo")
 
 	for i := 0; i < 10; i++ {
-		if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", false); err != nil {
+		if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", "", false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -120,7 +120,7 @@ func TestSchedulerRunsAgainForEventDuringRun(t *testing.T) {
 	scheduler, store := newTestScheduler(t, runner, Config{Debounce: 20 * time.Millisecond, Concurrency: 1, RetryBackoff: time.Millisecond})
 	putRepo(t, store, "owner/repo")
 
-	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", true); err != nil {
+	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", "", true); err != nil {
 		t.Fatal(err)
 	}
 	if !waitFor(t, 2*time.Second, func() bool { return runner.count() == 1 }) {
@@ -128,7 +128,7 @@ func TestSchedulerRunsAgainForEventDuringRun(t *testing.T) {
 	}
 
 	// This event arrives while the first run is still in progress.
-	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", false); err != nil {
+	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", "", false); err != nil {
 		t.Fatal(err)
 	}
 	close(gate)
@@ -143,7 +143,7 @@ func TestSchedulerRetriesFailedRun(t *testing.T) {
 	scheduler, store := newTestScheduler(t, runner, Config{Debounce: 10 * time.Millisecond, Concurrency: 1, MaxRetries: 1, RetryBackoff: 10 * time.Millisecond})
 	putRepo(t, store, "owner/repo")
 
-	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", true); err != nil {
+	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", "", true); err != nil {
 		t.Fatal(err)
 	}
 	if !waitFor(t, 3*time.Second, func() bool { return runner.count() == 2 }) {
@@ -162,7 +162,7 @@ func TestSchedulerStopRejectsNewWork(t *testing.T) {
 	putRepo(t, store, "owner/repo")
 
 	scheduler.Stop(time.Second)
-	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", true); err == nil {
+	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", "", true); err == nil {
 		t.Fatal("enqueue must fail after Stop")
 	}
 }
@@ -177,8 +177,8 @@ func TestSchedulerKeepsPendingRuns(t *testing.T) {
 
 	// The debounce window outlives the scheduler, so the run is still pending
 	// when it stops; a restart must find it in the queue.
-	scheduler := NewScheduler(context.Background(), &Config{Debounce: time.Hour, Concurrency: 1, RetryBackoff: time.Millisecond}, store, newExecutor(&fakeRunner{}, store, time.Minute))
-	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", false); err != nil {
+	scheduler := NewScheduler(context.Background(), &Config{Debounce: time.Hour, Concurrency: 1, RetryBackoff: time.Millisecond}, store, newExecutor(&fakeRunner{}, store, time.Minute), nil)
+	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", "", false); err != nil {
 		t.Fatal(err)
 	}
 	scheduler.Stop(time.Second)
@@ -210,10 +210,10 @@ func TestSchedulerIndependentRepositories(t *testing.T) {
 	putRepo(t, store, "owner/a")
 	putRepo(t, store, "owner/b")
 
-	if err := scheduler.Enqueue(context.Background(), "owner/a", "push", false); err != nil {
+	if err := scheduler.Enqueue(context.Background(), "owner/a", "push", "", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := scheduler.Enqueue(context.Background(), "owner/b", "push", false); err != nil {
+	if err := scheduler.Enqueue(context.Background(), "owner/b", "push", "", false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -265,7 +265,7 @@ func TestSchedulerNeverOverlapsRunsForSameRepo(t *testing.T) {
 	scheduler, store := newTestScheduler(t, backend, Config{Debounce: 10 * time.Millisecond, Concurrency: 4, RetryBackoff: time.Millisecond})
 	putRepo(t, store, "owner/repo")
 
-	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", true); err != nil {
+	if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", "", true); err != nil {
 		t.Fatal(err)
 	}
 	if !waitFor(t, 2*time.Second, func() bool { runs, _ := backend.stats(); return runs == 1 }) {
@@ -273,7 +273,7 @@ func TestSchedulerNeverOverlapsRunsForSameRepo(t *testing.T) {
 	}
 
 	for i := 0; i < 5; i++ {
-		if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", false); err != nil {
+		if err := scheduler.Enqueue(context.Background(), "owner/repo", "push", "", false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -299,10 +299,10 @@ func TestSchedulerRunsDifferentReposConcurrently(t *testing.T) {
 	putRepo(t, store, "owner/a")
 	putRepo(t, store, "owner/b")
 
-	if err := scheduler.Enqueue(context.Background(), "owner/a", "push", true); err != nil {
+	if err := scheduler.Enqueue(context.Background(), "owner/a", "push", "", true); err != nil {
 		t.Fatal(err)
 	}
-	if err := scheduler.Enqueue(context.Background(), "owner/b", "push", true); err != nil {
+	if err := scheduler.Enqueue(context.Background(), "owner/b", "push", "", true); err != nil {
 		t.Fatal(err)
 	}
 
