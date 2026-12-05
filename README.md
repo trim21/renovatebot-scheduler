@@ -172,6 +172,35 @@ Renovate uid on the host after the chown.
 Renovate runs as a child process of the scheduler. Use this when the scheduler binary is baked into
 the Renovate image itself, so a run costs a process instead of a container.
 
+Releases publish such a combined image, built from the upstream `-full` image:
+
+```yaml
+services:
+  renovate-scheduler:
+    image: ghcr.io/trim21/renovatebot-scheduler:<renovate>-<scheduler>
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      BASE_URL: https://renovate.example.com
+      FORGEJO_URL: https://git.example.com
+      OAUTH_CLIENT_ID: change-me
+      OAUTH_CLIENT_SECRET: change-me
+      RENOVATE_TOKEN: change-me
+      ALLOWED_USERS: alice
+    volumes:
+      - renovate-scheduler-data:/data
+
+volumes:
+  renovate-scheduler-data:
+```
+
+The tag is the Renovate version followed by this project's version, e.g. `45.15.3-1.2.0`; only
+`linux/amd64` is published. The `master` branch publishes the same image as `<version>-master`,
+`<major>.<minor>-master` and `<major>-master`. No Docker socket is needed, and upgrading Renovate
+means moving to a new image tag. `renovate-image.json` holds the Renovate version whose `-full` image
+the combined image is built from, and Renovate keeps that pin up to date.
+
 | Variable | Default | Description |
 | --- | --- | --- |
 | `RENOVATE_BIN` | `renovate` | Path to the Renovate executable. |

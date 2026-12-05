@@ -55,3 +55,47 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Scheduler baked into the upstream Renovate image for RUNNER=system. The tag
+  # is the Renovate version from renovate-image.json plus this release.
+  system-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Read Renovate version
+        id: renovate
+        run: echo "version=$(jq -r .version renovate-image.json)" >> "$GITHUB_OUTPUT"
+      - name: Build binary
+        run: |
+          mkdir -p dist/linux-amd64
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+            go build -trimpath -ldflags='-s -w' \
+            -o dist/linux-amd64/renovatebot-scheduler .
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v6.2.0
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=${{ steps.renovate.outputs.version }}-{{version}}
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: Dockerfile.system
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            RENOVATE_VERSION=${{ steps.renovate.outputs.version }}
+          cache-from: type=gha,scope=system-image
+          cache-to: type=gha,mode=max,scope=system-image

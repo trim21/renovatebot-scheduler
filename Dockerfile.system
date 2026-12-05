@@ -1,0 +1,23 @@
+# Scheduler baked into the upstream Renovate image for RUNNER=system: a run is a
+# child process of the scheduler instead of a container, so no Docker socket is
+# needed.
+#
+# RENOVATE_VERSION is required and comes from renovate-image.json, the pin
+# Renovate keeps up to date. The image is the upstream `-full` variant.
+#
+#   docker buildx build --platform linux/amd64 \
+#     --build-arg RENOVATE_VERSION="$(jq -r .version renovate-image.json)" \
+#     -f Dockerfile.system -t renovatebot-scheduler .
+
+ARG RENOVATE_VERSION
+FROM ghcr.io/renovatebot/renovate:${RENOVATE_VERSION}-full
+
+ARG TARGETARCH
+COPY dist/linux-${TARGETARCH}/renovatebot-scheduler /usr/local/bin/renovatebot-scheduler
+
+# The image runs as uid 12021; /data has to belong to it for the SQLite database.
+RUN mkdir -p /data && chown 12021:12021 /data
+
+ENV RUNNER=system ADDR=:8080 DATA_DIR=/data
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/renovatebot-scheduler"]

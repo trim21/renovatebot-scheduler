@@ -13,6 +13,17 @@
     "managerFilePatterns": ["**/dockerfile"],
     "enabled": true
   },
+  "customManagers": [
+    {
+      "customType": "jsonata",
+      "fileFormat": "json",
+      "managerFilePatterns": ["/^renovate-image\\.json$/"],
+      "matchStrings": ["{\"depName\": image, \"currentValue\": version}"],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker",
+      "extractVersionTemplate": "^(?<version>.+)-full$"
+    }
+  ],
   "packageRules": [
     {
       "matchDatasources": ["docker"],

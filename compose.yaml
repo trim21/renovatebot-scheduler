@@ -95,6 +95,7 @@ volumes:
   # the scheduler itself. Keeps the Renovate cache between runs.
   renovate-cache:
 
-# For RUNNER=system, the scheduler binary has to live inside the Renovate
-# image instead. That variant needs neither the socket mount nor the
-# renovate-cache volume; drop them and run the combined image directly.
+# For RUNNER=system, run the combined image instead
+# (ghcr.io/trim21/renovatebot-scheduler:<renovate>-<scheduler>): it bakes the
+# scheduler into the Renovate image, so neither the socket mount nor the
+# renovate-cache volume is needed.
