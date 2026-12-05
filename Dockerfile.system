@@ -16,7 +16,9 @@ ARG TARGETARCH
 COPY dist/linux-${TARGETARCH}/renovatebot-scheduler /usr/local/bin/renovatebot-scheduler
 
 # The image runs as uid 12021; /data has to belong to it for the SQLite database.
+USER root
 RUN mkdir -p /data && chown 12021:12021 /data
+USER 12021
 
 ENV RUNNER=system ADDR=:8080 DATA_DIR=/data
 EXPOSE 8080
