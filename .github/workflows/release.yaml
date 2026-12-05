@@ -97,5 +97,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             RENOVATE_VERSION=${{ steps.renovate.outputs.version }}
-          cache-from: type=gha,scope=system-image
-          cache-to: type=gha,mode=max,scope=system-image
