@@ -177,7 +177,7 @@ Releases publish such a combined image, built from the upstream `-full` image:
 ```yaml
 services:
   renovate-scheduler:
-    image: ghcr.io/trim21/renovatebot-scheduler:<renovate>-<scheduler>
+    image: ghcr.io/trim21/renovatebot-scheduler:full-<renovate>-<scheduler>
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -195,11 +195,12 @@ volumes:
   renovate-scheduler-data:
 ```
 
-The tag is the Renovate version followed by this project's version, e.g. `45.15.3-1.2.0`; only
-`linux/amd64` is published. The `master` branch publishes the same image as `<version>-master`,
-`<major>.<minor>-master` and `<major>-master`. No Docker socket is needed, and upgrading Renovate
-means moving to a new image tag. `renovate-image.json` holds the Renovate version whose `-full` image
-the combined image is built from, and Renovate keeps that pin up to date.
+The tag starts with `full-`, then the Renovate version and this project's version, e.g.
+`full-45.15.3-1.2.0`; only `linux/amd64` is published. The `master` branch publishes the same image as
+`full-<version>-master`, `full-<major>.<minor>-master` and `full-<major>-master`. No Docker socket is
+needed, and upgrading Renovate means moving to a new image tag. `renovate-image.json` holds the
+Renovate version whose `-full` image the combined image is built from, and Renovate keeps that pin up
+to date.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -268,7 +269,8 @@ Generate ent code after editing `internal/ent/schema`:
 go run entgo.io/ent/cmd/ent generate ./internal/ent/schema
 ```
 
-Two Dockerfiles are provided: `Dockerfile` compiles inside the build stage, and `Dockerfile.prebuilt`
-copies a binary compiled on the CI runner. Pushing to `master` publishes
-`ghcr.io/trim21/renovatebot-scheduler:master`; pushing a `v*` tag publishes versioned images and
-`latest`.
+Three Dockerfiles are provided: `Dockerfile` compiles inside the build stage, `Dockerfile.prebuilt`
+copies a binary compiled on the CI runner, and `Dockerfile.system` bakes the binary into the upstream
+Renovate `-full` image for `RUNNER=system`. Pushing to `master` publishes `standalone-master` and
+`full-<renovate>-master`; pushing a `v*` tag publishes `standalone-<version>`, `standalone-latest` and
+`full-<renovate>-<version>`.

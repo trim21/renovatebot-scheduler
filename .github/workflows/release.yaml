@@ -43,9 +43,9 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=semver,pattern=standalone-{{version}}
+            type=semver,pattern=standalone-{{major}}.{{minor}}
+            type=raw,value=standalone-latest
       - uses: docker/build-push-action@v7.4.0
         with:
           context: .
@@ -86,7 +86,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=${{ steps.renovate.outputs.version }}-{{version}}
+            type=raw,value=full-${{ steps.renovate.outputs.version }}-{{version}}
       - uses: docker/build-push-action@v7.4.0
         with:
           context: .

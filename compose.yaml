@@ -13,7 +13,7 @@
 
 services:
   renovate-scheduler:
-    image: ghcr.io/trim21/renovatebot-scheduler:master
+    image: ghcr.io/trim21/renovatebot-scheduler:standalone-master
     container_name: renovate-scheduler
     restart: unless-stopped
     ports:
@@ -96,6 +96,6 @@ volumes:
   renovate-cache:
 
 # For RUNNER=system, run the combined image instead
-# (ghcr.io/trim21/renovatebot-scheduler:<renovate>-<scheduler>): it bakes the
-# scheduler into the Renovate image, so neither the socket mount nor the
+# (ghcr.io/trim21/renovatebot-scheduler:full-<renovate>-<scheduler>): it bakes
+# the scheduler into the Renovate image, so neither the socket mount nor the
 # renovate-cache volume is needed.

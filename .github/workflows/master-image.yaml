@@ -39,7 +39,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=master
+            type=raw,value=standalone-master
       - uses: docker/build-push-action@v7.4.0
         with:
           context: .
@@ -70,9 +70,9 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=${{ steps.renovate.outputs.major }}.${{ steps.renovate.outputs.minor }}.${{ steps.renovate.outputs.patch }}-master
-            type=raw,value=${{ steps.renovate.outputs.major }}.${{ steps.renovate.outputs.minor }}-master
-            type=raw,value=${{ steps.renovate.outputs.major }}-master
+            type=raw,value=full-${{ steps.renovate.outputs.major }}.${{ steps.renovate.outputs.minor }}.${{ steps.renovate.outputs.patch }}-master
+            type=raw,value=full-${{ steps.renovate.outputs.major }}.${{ steps.renovate.outputs.minor }}-master
+            type=raw,value=full-${{ steps.renovate.outputs.major }}-master
       - uses: docker/build-push-action@v7.4.0
         with:
           context: .
