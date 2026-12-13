@@ -269,8 +269,8 @@ Generate ent code after editing `internal/ent/schema`:
 go run entgo.io/ent/cmd/ent generate ./internal/ent/schema
 ```
 
-Three Dockerfiles are provided: `Dockerfile` compiles inside the build stage, `Dockerfile.prebuilt`
-copies a binary compiled on the CI runner, and `Dockerfile.system` bakes the binary into the upstream
+Two Dockerfiles are provided: `Dockerfile` copies a binary compiled on the CI runner into
+`dist/linux-<arch>/`, and `Dockerfile.system` bakes the binary into the upstream
 Renovate `-full` image for `RUNNER=system`. Pushing to `master` publishes `standalone-master` and
 `full-<renovate>-master`; pushing a `v*` tag publishes `standalone-<version>`, `standalone-latest` and
 `full-<renovate>-<version>`.

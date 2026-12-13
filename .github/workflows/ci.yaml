@@ -41,4 +41,9 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: go build ./...
+      - name: Build binary
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+            go build -trimpath -ldflags='-s -w' \
+            -o dist/linux-amd64/renovatebot-scheduler .
       - run: docker build -t renovatebot-scheduler:ci .
