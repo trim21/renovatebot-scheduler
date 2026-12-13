@@ -1,6 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "labels": ["ci:auto-merge", "dependencies"],
+  "labels": [
+    "ci:auto-merge",
+    "dependencies"
+  ],
   "rebaseWhen": "conflicted",
   "prConcurrentLimit": 3,
   "extends": [
@@ -10,15 +13,21 @@
     "local>Trim21/renovate-config:monthly"
   ],
   "dockerfile": {
-    "managerFilePatterns": ["**/dockerfile"],
+    "managerFilePatterns": [
+      "**/dockerfile"
+    ],
     "enabled": true
   },
   "customManagers": [
     {
       "customType": "jsonata",
       "fileFormat": "json",
-      "managerFilePatterns": ["/^renovate-image\\.json$/"],
-      "matchStrings": ["{\"depName\": image, \"currentValue\": version}"],
+      "managerFilePatterns": [
+        "/^renovate-image\\.json$/"
+      ],
+      "matchStrings": [
+        "{\"depName\": image, \"currentValue\": version}"
+      ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker",
       "extractVersionTemplate": "^(?<version>.+)-full$"
@@ -26,24 +35,42 @@
   ],
   "packageRules": [
     {
-      "matchDatasources": ["docker"],
+      "matchDatasources": [
+        "docker"
+      ],
       "pinDigests": true,
-      "matchPackageNames": ["gcr.io/**"]
+      "matchPackageNames": [
+        "gcr.io/**"
+      ]
     },
     {
-      "matchManagers": ["docker-compose"],
-      "matchPackageNames": ["mysql"],
+      "matchManagers": [
+        "docker-compose"
+      ],
+      "matchPackageNames": [
+        "mysql"
+      ],
       "enabled": false
     },
     {
       "groupName": "npm",
-      "matchManagers": ["npm"],
+      "matchManagers": [
+        "npm"
+      ],
       "enabled": true,
       "rangeStrategy": "bump",
       "lockFileMaintenance": {
         "enabled": true
       },
       "semanticCommitType": "build"
+    },
+    {
+      "matchPackageNames": [
+        "ghcr.io/renovatebot/renovate"
+      ],
+      "schedule": [
+        "at any time"
+      ]
     }
   ]
 }
