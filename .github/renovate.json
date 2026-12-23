@@ -63,14 +63,6 @@
         "enabled": true
       },
       "semanticCommitType": "build"
-    },
-    {
-      "matchPackageNames": [
-        "ghcr.io/renovatebot/renovate"
-      ],
-      "schedule": [
-        "at any time"
-      ]
     }
   ]
 }
