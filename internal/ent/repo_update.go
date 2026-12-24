@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
@@ -14,7 +15,6 @@ import (
 	"github.com/trim21/renovatebot-scheduler/internal/ent/queue"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
-	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // RepoUpdate is the builder for updating Repo entities.
@@ -108,13 +108,13 @@ func (_u *RepoUpdate) SetNillableEnabledBy(v *string) *RepoUpdate {
 }
 
 // SetEnabledAt sets the "enabled_at" field.
-func (_u *RepoUpdate) SetEnabledAt(v types.UnixTime) *RepoUpdate {
+func (_u *RepoUpdate) SetEnabledAt(v time.Time) *RepoUpdate {
 	_u.mutation.SetEnabledAt(v)
 	return _u
 }
 
 // SetNillableEnabledAt sets the "enabled_at" field if the given value is not nil.
-func (_u *RepoUpdate) SetNillableEnabledAt(v *types.UnixTime) *RepoUpdate {
+func (_u *RepoUpdate) SetNillableEnabledAt(v *time.Time) *RepoUpdate {
 	if v != nil {
 		_u.SetEnabledAt(*v)
 	}
@@ -433,13 +433,13 @@ func (_u *RepoUpdateOne) SetNillableEnabledBy(v *string) *RepoUpdateOne {
 }
 
 // SetEnabledAt sets the "enabled_at" field.
-func (_u *RepoUpdateOne) SetEnabledAt(v types.UnixTime) *RepoUpdateOne {
+func (_u *RepoUpdateOne) SetEnabledAt(v time.Time) *RepoUpdateOne {
 	_u.mutation.SetEnabledAt(v)
 	return _u
 }
 
 // SetNillableEnabledAt sets the "enabled_at" field if the given value is not nil.
-func (_u *RepoUpdateOne) SetNillableEnabledAt(v *types.UnixTime) *RepoUpdateOne {
+func (_u *RepoUpdateOne) SetNillableEnabledAt(v *time.Time) *RepoUpdateOne {
 	if v != nil {
 		_u.SetEnabledAt(*v)
 	}

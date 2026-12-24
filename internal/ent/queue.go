@@ -5,12 +5,12 @@ package ent
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/queue"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
-	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // Queue is the model entity for the Queue schema.
@@ -25,11 +25,11 @@ type Queue struct {
 	// commit the run reports its status on, empty means the default branch head
 	Sha string `json:"sha,omitempty"`
 	// earliest time the run may start
-	DueAt types.UnixMilli `json:"due_at,omitempty"`
+	DueAt time.Time `json:"due_at,omitempty"`
 	// scheduler instance running the row, empty while pending
 	ClaimedBy string `json:"claimed_by,omitempty"`
 	// last heartbeat of the claim, zero while pending
-	ClaimedAt types.UnixMilli `json:"claimed_at,omitempty"`
+	ClaimedAt time.Time `json:"claimed_at,omitempty"`
 	// an event arrived while the row was claimed
 	Rerun bool `json:"rerun,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -70,7 +70,7 @@ func (*Queue) scanValues(columns []string) ([]any, error) {
 		case queue.FieldTrigger, queue.FieldSha, queue.FieldClaimedBy:
 			values[i] = new(sql.NullString)
 		case queue.FieldDueAt, queue.FieldClaimedAt:
-			values[i] = new(types.UnixMilli)
+			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -111,10 +111,10 @@ func (_m *Queue) assignValues(columns []string, values []any) error {
 				_m.Sha = value.String
 			}
 		case queue.FieldDueAt:
-			if value, ok := values[i].(*types.UnixMilli); !ok {
+			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field due_at", values[i])
-			} else if value != nil {
-				_m.DueAt = *value
+			} else if value.Valid {
+				_m.DueAt = value.Time
 			}
 		case queue.FieldClaimedBy:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -123,10 +123,10 @@ func (_m *Queue) assignValues(columns []string, values []any) error {
 				_m.ClaimedBy = value.String
 			}
 		case queue.FieldClaimedAt:
-			if value, ok := values[i].(*types.UnixMilli); !ok {
+			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field claimed_at", values[i])
-			} else if value != nil {
-				_m.ClaimedAt = *value
+			} else if value.Valid {
+				_m.ClaimedAt = value.Time
 			}
 		case queue.FieldRerun:
 			if value, ok := values[i].(*sql.NullBool); !ok {
@@ -185,13 +185,13 @@ func (_m *Queue) String() string {
 	builder.WriteString(_m.Sha)
 	builder.WriteString(", ")
 	builder.WriteString("due_at=")
-	builder.WriteString(fmt.Sprintf("%v", _m.DueAt))
+	builder.WriteString(_m.DueAt.Format(time.ANSIC))
 	builder.WriteString(", ")
 	builder.WriteString("claimed_by=")
 	builder.WriteString(_m.ClaimedBy)
 	builder.WriteString(", ")
 	builder.WriteString("claimed_at=")
-	builder.WriteString(fmt.Sprintf("%v", _m.ClaimedAt))
+	builder.WriteString(_m.ClaimedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
 	builder.WriteString("rerun=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Rerun))

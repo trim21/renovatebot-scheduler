@@ -212,7 +212,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 			FullName:      repo.FullName,
 			DefaultBranch: repo.DefaultBranch,
 			Status:        status,
-			LastRun:       repo.LastRun.Time(),
+			LastRun:       repo.LastRun.Time,
 		})
 	}
 	sort.Slice(data.Enabled, func(i, j int) bool { return data.Enabled[i].FullName < data.Enabled[j].FullName })

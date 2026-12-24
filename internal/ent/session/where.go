@@ -3,9 +3,10 @@
 package session
 
 import (
+	"time"
+
 	"entgo.io/ent/dialect/sql"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
-	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // ID filters vertices based on their ID field.
@@ -74,7 +75,7 @@ func CsrfToken(v string) predicate.Session {
 }
 
 // ExpiresAt applies equality check predicate on the "expires_at" field. It's identical to ExpiresAtEQ.
-func ExpiresAt(v types.UnixTime) predicate.Session {
+func ExpiresAt(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldEQ(FieldExpiresAt, v))
 }
 
@@ -89,7 +90,7 @@ func RefreshToken(v string) predicate.Session {
 }
 
 // TokenExpiry applies equality check predicate on the "token_expiry" field. It's identical to TokenExpiryEQ.
-func TokenExpiry(v types.UnixTime) predicate.Session {
+func TokenExpiry(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldEQ(FieldTokenExpiry, v))
 }
 
@@ -224,42 +225,42 @@ func CsrfTokenContainsFold(v string) predicate.Session {
 }
 
 // ExpiresAtEQ applies the EQ predicate on the "expires_at" field.
-func ExpiresAtEQ(v types.UnixTime) predicate.Session {
+func ExpiresAtEQ(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldEQ(FieldExpiresAt, v))
 }
 
 // ExpiresAtNEQ applies the NEQ predicate on the "expires_at" field.
-func ExpiresAtNEQ(v types.UnixTime) predicate.Session {
+func ExpiresAtNEQ(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldNEQ(FieldExpiresAt, v))
 }
 
 // ExpiresAtIn applies the In predicate on the "expires_at" field.
-func ExpiresAtIn(vs ...types.UnixTime) predicate.Session {
+func ExpiresAtIn(vs ...time.Time) predicate.Session {
 	return predicate.Session(sql.FieldIn(FieldExpiresAt, vs...))
 }
 
 // ExpiresAtNotIn applies the NotIn predicate on the "expires_at" field.
-func ExpiresAtNotIn(vs ...types.UnixTime) predicate.Session {
+func ExpiresAtNotIn(vs ...time.Time) predicate.Session {
 	return predicate.Session(sql.FieldNotIn(FieldExpiresAt, vs...))
 }
 
 // ExpiresAtGT applies the GT predicate on the "expires_at" field.
-func ExpiresAtGT(v types.UnixTime) predicate.Session {
+func ExpiresAtGT(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldGT(FieldExpiresAt, v))
 }
 
 // ExpiresAtGTE applies the GTE predicate on the "expires_at" field.
-func ExpiresAtGTE(v types.UnixTime) predicate.Session {
+func ExpiresAtGTE(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldGTE(FieldExpiresAt, v))
 }
 
 // ExpiresAtLT applies the LT predicate on the "expires_at" field.
-func ExpiresAtLT(v types.UnixTime) predicate.Session {
+func ExpiresAtLT(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldLT(FieldExpiresAt, v))
 }
 
 // ExpiresAtLTE applies the LTE predicate on the "expires_at" field.
-func ExpiresAtLTE(v types.UnixTime) predicate.Session {
+func ExpiresAtLTE(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldLTE(FieldExpiresAt, v))
 }
 
@@ -394,42 +395,42 @@ func RefreshTokenContainsFold(v string) predicate.Session {
 }
 
 // TokenExpiryEQ applies the EQ predicate on the "token_expiry" field.
-func TokenExpiryEQ(v types.UnixTime) predicate.Session {
+func TokenExpiryEQ(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldEQ(FieldTokenExpiry, v))
 }
 
 // TokenExpiryNEQ applies the NEQ predicate on the "token_expiry" field.
-func TokenExpiryNEQ(v types.UnixTime) predicate.Session {
+func TokenExpiryNEQ(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldNEQ(FieldTokenExpiry, v))
 }
 
 // TokenExpiryIn applies the In predicate on the "token_expiry" field.
-func TokenExpiryIn(vs ...types.UnixTime) predicate.Session {
+func TokenExpiryIn(vs ...time.Time) predicate.Session {
 	return predicate.Session(sql.FieldIn(FieldTokenExpiry, vs...))
 }
 
 // TokenExpiryNotIn applies the NotIn predicate on the "token_expiry" field.
-func TokenExpiryNotIn(vs ...types.UnixTime) predicate.Session {
+func TokenExpiryNotIn(vs ...time.Time) predicate.Session {
 	return predicate.Session(sql.FieldNotIn(FieldTokenExpiry, vs...))
 }
 
 // TokenExpiryGT applies the GT predicate on the "token_expiry" field.
-func TokenExpiryGT(v types.UnixTime) predicate.Session {
+func TokenExpiryGT(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldGT(FieldTokenExpiry, v))
 }
 
 // TokenExpiryGTE applies the GTE predicate on the "token_expiry" field.
-func TokenExpiryGTE(v types.UnixTime) predicate.Session {
+func TokenExpiryGTE(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldGTE(FieldTokenExpiry, v))
 }
 
 // TokenExpiryLT applies the LT predicate on the "token_expiry" field.
-func TokenExpiryLT(v types.UnixTime) predicate.Session {
+func TokenExpiryLT(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldLT(FieldTokenExpiry, v))
 }
 
 // TokenExpiryLTE applies the LTE predicate on the "token_expiry" field.
-func TokenExpiryLTE(v types.UnixTime) predicate.Session {
+func TokenExpiryLTE(v time.Time) predicate.Session {
 	return predicate.Session(sql.FieldLTE(FieldTokenExpiry, v))
 }
 

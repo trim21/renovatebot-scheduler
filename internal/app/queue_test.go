@@ -40,7 +40,7 @@ func TestStoreQueueDeduplicates(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("expected a due time, got %v (found %v, err %v)", due, ok, err)
 	}
-	if !due.Equal(now.Add(time.Minute).Truncate(time.Millisecond)) {
+	if !due.Equal(now.Add(time.Minute)) {
 		t.Fatalf("the queue row kept the old due time: %v", due)
 	}
 }

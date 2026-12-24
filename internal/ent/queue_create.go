@@ -6,12 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/queue"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
-	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // QueueCreate is the builder for creating a Queue entity.
@@ -48,7 +48,7 @@ func (_c *QueueCreate) SetNillableSha(v *string) *QueueCreate {
 }
 
 // SetDueAt sets the "due_at" field.
-func (_c *QueueCreate) SetDueAt(v types.UnixMilli) *QueueCreate {
+func (_c *QueueCreate) SetDueAt(v time.Time) *QueueCreate {
 	_c.mutation.SetDueAt(v)
 	return _c
 }
@@ -68,7 +68,7 @@ func (_c *QueueCreate) SetNillableClaimedBy(v *string) *QueueCreate {
 }
 
 // SetClaimedAt sets the "claimed_at" field.
-func (_c *QueueCreate) SetClaimedAt(v types.UnixMilli) *QueueCreate {
+func (_c *QueueCreate) SetClaimedAt(v time.Time) *QueueCreate {
 	_c.mutation.SetClaimedAt(v)
 	return _c
 }

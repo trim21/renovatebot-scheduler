@@ -9,7 +9,6 @@ import (
 	"github.com/trim21/renovatebot-scheduler/internal/ent"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/queue"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
-	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // QueueEntry is one pending run waiting for a scheduler instance to pick it up.
@@ -60,8 +59,8 @@ func (s *Store) ScheduleRun(ctx context.Context, fullName, trigger, sha string, 
 			SetRepoID(repoID).
 			SetTrigger(trigger).
 			SetSha(sha).
-			SetDueAt(types.UnixMilli(dueAt)).
-			SetClaimedAt(types.UnixMilli{}).
+			SetDueAt(dueAt).
+			SetClaimedAt(time.Time{}).
 			Save(ctx)
 		if err != nil {
 			errUpdate = err
@@ -75,7 +74,7 @@ func (s *Store) ScheduleRun(ctx context.Context, fullName, trigger, sha string, 
 func (s *Store) updateQueue(ctx context.Context, repoID int, trigger, sha string, dueAt time.Time) (int, error) {
 	pending := s.client.Queue.Update().
 		Where(queue.RepoIDEQ(repoID), queue.ClaimedByEQ("")).
-		SetDueAt(types.UnixMilli(dueAt))
+		SetDueAt(dueAt)
 	running := s.client.Queue.Update().
 		Where(queue.RepoIDEQ(repoID), queue.ClaimedByNEQ("")).
 		SetRerun(true)
@@ -104,7 +103,7 @@ func (s *Store) updateQueue(ctx context.Context, repoID int, trigger, sha string
 func (s *Store) ClaimDue(ctx context.Context, instance string, limit int) ([]QueueEntry, error) {
 	now := time.Now()
 	rows, err := s.client.Queue.Query().
-		Where(queue.ClaimedByEQ(""), queue.DueAtLTE(types.UnixMilli(now))).
+		Where(queue.ClaimedByEQ(""), queue.DueAtLTE(now)).
 		Order(ent.Asc(queue.FieldDueAt)).
 		Limit(limit).
 		WithRepo().
@@ -118,7 +117,7 @@ func (s *Store) ClaimDue(ctx context.Context, instance string, limit int) ([]Que
 		n, err := s.client.Queue.Update().
 			Where(queue.IDEQ(row.ID), queue.ClaimedByEQ("")).
 			SetClaimedBy(instance).
-			SetClaimedAt(types.UnixMilli(now)).
+			SetClaimedAt(now).
 			Save(ctx)
 		if err != nil {
 			return claimed, fmt.Errorf("claim pending run: %w", err)
@@ -130,7 +129,7 @@ func (s *Store) ClaimDue(ctx context.Context, instance string, limit int) ([]Que
 			ID:      row.ID,
 			Trigger: row.Trigger,
 			SHA:     row.Sha,
-			DueAt:   row.DueAt.Time(),
+			DueAt:   row.DueAt,
 			Rerun:   row.Rerun,
 		}
 		if row.Edges.Repo != nil {
@@ -147,7 +146,7 @@ func (s *Store) ClaimDue(ctx context.Context, instance string, limit int) ([]Que
 func (s *Store) Heartbeat(ctx context.Context, id int, instance string) error {
 	_, err := s.client.Queue.Update().
 		Where(queue.IDEQ(id), queue.ClaimedByEQ(instance)).
-		SetClaimedAt(types.UnixMilli(time.Now())).
+		SetClaimedAt(time.Now()).
 		Save(ctx)
 	if err != nil {
 		return fmt.Errorf("heartbeat pending run: %w", err)
@@ -170,9 +169,9 @@ func (s *Store) FinishQueue(ctx context.Context, id int, instance string) error 
 	_, err = s.client.Queue.Update().
 		Where(queue.IDEQ(id), queue.ClaimedByEQ(instance)).
 		SetClaimedBy("").
-		SetClaimedAt(types.UnixMilli{}).
+		SetClaimedAt(time.Time{}).
 		SetRerun(false).
-		SetDueAt(types.UnixMilli(time.Now())).
+		SetDueAt(time.Now()).
 		Save(ctx)
 	if err != nil {
 		return fmt.Errorf("re-arm pending run: %w", err)
@@ -186,8 +185,8 @@ func (s *Store) ReleaseQueue(ctx context.Context, id int, instance string) error
 	_, err := s.client.Queue.Update().
 		Where(queue.IDEQ(id), queue.ClaimedByEQ(instance)).
 		SetClaimedBy("").
-		SetClaimedAt(types.UnixMilli{}).
-		SetDueAt(types.UnixMilli(time.Now())).
+		SetClaimedAt(time.Time{}).
+		SetDueAt(time.Now()).
 		Save(ctx)
 	if err != nil {
 		return fmt.Errorf("release pending run: %w", err)
@@ -200,7 +199,7 @@ func (s *Store) ReleaseClaims(ctx context.Context, instance string) (int, error)
 	n, err := s.client.Queue.Update().
 		Where(queue.ClaimedByEQ(instance)).
 		SetClaimedBy("").
-		SetClaimedAt(types.UnixMilli{}).
+		SetClaimedAt(time.Time{}).
 		Save(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("release claims: %w", err)
@@ -212,9 +211,9 @@ func (s *Store) ReleaseClaims(ctx context.Context, instance string) (int, error)
 // is how a crashed instance's work returns to the queue.
 func (s *Store) ReclaimStaleClaims(ctx context.Context, before time.Time) (int, error) {
 	n, err := s.client.Queue.Update().
-		Where(queue.ClaimedByNEQ(""), queue.ClaimedAtLT(types.UnixMilli(before))).
+		Where(queue.ClaimedByNEQ(""), queue.ClaimedAtLT(before)).
 		SetClaimedBy("").
-		SetClaimedAt(types.UnixMilli{}).
+		SetClaimedAt(time.Time{}).
 		Save(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("reclaim stale claims: %w", err)
@@ -234,7 +233,7 @@ func (s *Store) NextDue(ctx context.Context) (time.Time, bool, error) {
 		}
 		return time.Time{}, false, fmt.Errorf("query next due run: %w", err)
 	}
-	return row.DueAt.Time(), true, nil
+	return row.DueAt, true, nil
 }
 
 // QueueStates returns the queue state of every repository that has one.

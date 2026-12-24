@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
@@ -13,7 +14,6 @@ import (
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/queue"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
-	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // QueueUpdate is the builder for updating Queue entities.
@@ -72,13 +72,13 @@ func (_u *QueueUpdate) SetNillableSha(v *string) *QueueUpdate {
 }
 
 // SetDueAt sets the "due_at" field.
-func (_u *QueueUpdate) SetDueAt(v types.UnixMilli) *QueueUpdate {
+func (_u *QueueUpdate) SetDueAt(v time.Time) *QueueUpdate {
 	_u.mutation.SetDueAt(v)
 	return _u
 }
 
 // SetNillableDueAt sets the "due_at" field if the given value is not nil.
-func (_u *QueueUpdate) SetNillableDueAt(v *types.UnixMilli) *QueueUpdate {
+func (_u *QueueUpdate) SetNillableDueAt(v *time.Time) *QueueUpdate {
 	if v != nil {
 		_u.SetDueAt(*v)
 	}
@@ -100,13 +100,13 @@ func (_u *QueueUpdate) SetNillableClaimedBy(v *string) *QueueUpdate {
 }
 
 // SetClaimedAt sets the "claimed_at" field.
-func (_u *QueueUpdate) SetClaimedAt(v types.UnixMilli) *QueueUpdate {
+func (_u *QueueUpdate) SetClaimedAt(v time.Time) *QueueUpdate {
 	_u.mutation.SetClaimedAt(v)
 	return _u
 }
 
 // SetNillableClaimedAt sets the "claimed_at" field if the given value is not nil.
-func (_u *QueueUpdate) SetNillableClaimedAt(v *types.UnixMilli) *QueueUpdate {
+func (_u *QueueUpdate) SetNillableClaimedAt(v *time.Time) *QueueUpdate {
 	if v != nil {
 		_u.SetClaimedAt(*v)
 	}
@@ -300,13 +300,13 @@ func (_u *QueueUpdateOne) SetNillableSha(v *string) *QueueUpdateOne {
 }
 
 // SetDueAt sets the "due_at" field.
-func (_u *QueueUpdateOne) SetDueAt(v types.UnixMilli) *QueueUpdateOne {
+func (_u *QueueUpdateOne) SetDueAt(v time.Time) *QueueUpdateOne {
 	_u.mutation.SetDueAt(v)
 	return _u
 }
 
 // SetNillableDueAt sets the "due_at" field if the given value is not nil.
-func (_u *QueueUpdateOne) SetNillableDueAt(v *types.UnixMilli) *QueueUpdateOne {
+func (_u *QueueUpdateOne) SetNillableDueAt(v *time.Time) *QueueUpdateOne {
 	if v != nil {
 		_u.SetDueAt(*v)
 	}
@@ -328,13 +328,13 @@ func (_u *QueueUpdateOne) SetNillableClaimedBy(v *string) *QueueUpdateOne {
 }
 
 // SetClaimedAt sets the "claimed_at" field.
-func (_u *QueueUpdateOne) SetClaimedAt(v types.UnixMilli) *QueueUpdateOne {
+func (_u *QueueUpdateOne) SetClaimedAt(v time.Time) *QueueUpdateOne {
 	_u.mutation.SetClaimedAt(v)
 	return _u
 }
 
 // SetNillableClaimedAt sets the "claimed_at" field if the given value is not nil.
-func (_u *QueueUpdateOne) SetNillableClaimedAt(v *types.UnixMilli) *QueueUpdateOne {
+func (_u *QueueUpdateOne) SetNillableClaimedAt(v *time.Time) *QueueUpdateOne {
 	if v != nil {
 		_u.SetClaimedAt(*v)
 	}

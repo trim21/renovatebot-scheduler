@@ -3,10 +3,11 @@
 package repo
 
 import (
+	"time"
+
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
-	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // ID filters vertices based on their ID field.
@@ -80,7 +81,7 @@ func EnabledBy(v string) predicate.Repo {
 }
 
 // EnabledAt applies equality check predicate on the "enabled_at" field. It's identical to EnabledAtEQ.
-func EnabledAt(v types.UnixTime) predicate.Repo {
+func EnabledAt(v time.Time) predicate.Repo {
 	return predicate.Repo(sql.FieldEQ(FieldEnabledAt, v))
 }
 
@@ -390,42 +391,42 @@ func EnabledByContainsFold(v string) predicate.Repo {
 }
 
 // EnabledAtEQ applies the EQ predicate on the "enabled_at" field.
-func EnabledAtEQ(v types.UnixTime) predicate.Repo {
+func EnabledAtEQ(v time.Time) predicate.Repo {
 	return predicate.Repo(sql.FieldEQ(FieldEnabledAt, v))
 }
 
 // EnabledAtNEQ applies the NEQ predicate on the "enabled_at" field.
-func EnabledAtNEQ(v types.UnixTime) predicate.Repo {
+func EnabledAtNEQ(v time.Time) predicate.Repo {
 	return predicate.Repo(sql.FieldNEQ(FieldEnabledAt, v))
 }
 
 // EnabledAtIn applies the In predicate on the "enabled_at" field.
-func EnabledAtIn(vs ...types.UnixTime) predicate.Repo {
+func EnabledAtIn(vs ...time.Time) predicate.Repo {
 	return predicate.Repo(sql.FieldIn(FieldEnabledAt, vs...))
 }
 
 // EnabledAtNotIn applies the NotIn predicate on the "enabled_at" field.
-func EnabledAtNotIn(vs ...types.UnixTime) predicate.Repo {
+func EnabledAtNotIn(vs ...time.Time) predicate.Repo {
 	return predicate.Repo(sql.FieldNotIn(FieldEnabledAt, vs...))
 }
 
 // EnabledAtGT applies the GT predicate on the "enabled_at" field.
-func EnabledAtGT(v types.UnixTime) predicate.Repo {
+func EnabledAtGT(v time.Time) predicate.Repo {
 	return predicate.Repo(sql.FieldGT(FieldEnabledAt, v))
 }
 
 // EnabledAtGTE applies the GTE predicate on the "enabled_at" field.
-func EnabledAtGTE(v types.UnixTime) predicate.Repo {
+func EnabledAtGTE(v time.Time) predicate.Repo {
 	return predicate.Repo(sql.FieldGTE(FieldEnabledAt, v))
 }
 
 // EnabledAtLT applies the LT predicate on the "enabled_at" field.
-func EnabledAtLT(v types.UnixTime) predicate.Repo {
+func EnabledAtLT(v time.Time) predicate.Repo {
 	return predicate.Repo(sql.FieldLT(FieldEnabledAt, v))
 }
 
 // EnabledAtLTE applies the LTE predicate on the "enabled_at" field.
-func EnabledAtLTE(v types.UnixTime) predicate.Repo {
+func EnabledAtLTE(v time.Time) predicate.Repo {
 	return predicate.Repo(sql.FieldLTE(FieldEnabledAt, v))
 }
 

@@ -5,8 +5,6 @@ import (
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
-
-	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // Queue is one pending run of a repository. A repository has at most one row,
@@ -25,13 +23,11 @@ func (Queue) Fields() []ent.Field {
 			Default("").
 			Comment("commit the run reports its status on, empty means the default branch head"),
 		field.Time("due_at").
-			GoType(types.UnixMilli{}).
 			Comment("earliest time the run may start"),
 		field.String("claimed_by").
 			Default("").
 			Comment("scheduler instance running the row, empty while pending"),
 		field.Time("claimed_at").
-			GoType(types.UnixMilli{}).
 			Comment("last heartbeat of the claim, zero while pending"),
 		field.Bool("rerun").
 			Default(false).
