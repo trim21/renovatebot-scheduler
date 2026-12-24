@@ -5,12 +5,12 @@ package ent
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
-	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // Run is the model entity for the Run schema.
@@ -26,9 +26,9 @@ type Run struct {
 	// Attempt holds the value of the "attempt" field.
 	Attempt int `json:"attempt,omitempty"`
 	// StartedAt holds the value of the "started_at" field.
-	StartedAt types.UnixTime `json:"started_at,omitempty"`
+	StartedAt time.Time `json:"started_at,omitempty"`
 	// unset while the run is still in progress
-	FinishedAt types.UnixTime `json:"finished_at,omitempty"`
+	FinishedAt time.Time `json:"finished_at,omitempty"`
 	// ExitCode holds the value of the "exit_code" field.
 	ExitCode int `json:"exit_code,omitempty"`
 	// Error holds the value of the "error" field.
@@ -73,7 +73,7 @@ func (*Run) scanValues(columns []string) ([]any, error) {
 		case run.FieldID, run.FieldTrigger, run.FieldError:
 			values[i] = new(sql.NullString)
 		case run.FieldStartedAt, run.FieldFinishedAt:
-			values[i] = new(types.UnixTime)
+			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -114,16 +114,16 @@ func (_m *Run) assignValues(columns []string, values []any) error {
 				_m.Attempt = int(value.Int64)
 			}
 		case run.FieldStartedAt:
-			if value, ok := values[i].(*types.UnixTime); !ok {
+			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field started_at", values[i])
-			} else if value != nil {
-				_m.StartedAt = *value
+			} else if value.Valid {
+				_m.StartedAt = value.Time
 			}
 		case run.FieldFinishedAt:
-			if value, ok := values[i].(*types.UnixTime); !ok {
+			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field finished_at", values[i])
-			} else if value != nil {
-				_m.FinishedAt = *value
+			} else if value.Valid {
+				_m.FinishedAt = value.Time
 			}
 		case run.FieldExitCode:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -194,10 +194,10 @@ func (_m *Run) String() string {
 	builder.WriteString(fmt.Sprintf("%v", _m.Attempt))
 	builder.WriteString(", ")
 	builder.WriteString("started_at=")
-	builder.WriteString(fmt.Sprintf("%v", _m.StartedAt))
+	builder.WriteString(_m.StartedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
 	builder.WriteString("finished_at=")
-	builder.WriteString(fmt.Sprintf("%v", _m.FinishedAt))
+	builder.WriteString(_m.FinishedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
 	builder.WriteString("exit_code=")
 	builder.WriteString(fmt.Sprintf("%v", _m.ExitCode))

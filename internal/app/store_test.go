@@ -3,11 +3,133 @@ package app
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"fmt"
+	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestForceSQLiteTimeParams(t *testing.T) {
+	got, err := forceSQLiteTimeParams("file:/tmp/test.db?_timezone=Local&_time_format=datetime&_texttotime=0&_pragma=busy_timeout(5000)&mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	if q.Get("_timezone") != "UTC" || q.Get("_time_format") != "sqlite" || q.Get("_texttotime") != "1" {
+		t.Fatalf("driver time params were not forced: %s", got)
+	}
+	if q.Get("_pragma") != "busy_timeout(5000)" || q.Get("mode") != "ro" {
+		t.Fatalf("unrelated params were not preserved: %s", got)
+	}
+}
+
+func TestOpenStoreMigratesLegacyUnixTimestamps(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenStore(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err := sql.Open(dbDriver, "file:"+filepath.Join(dir, "scheduler.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	base := time.Now().UTC().Truncate(time.Second)
+	enabledAt := base
+	startedAt := base.Add(time.Minute)
+	finishedAt := startedAt.Add(time.Minute)
+	dueAt := startedAt.Add(1500 * time.Millisecond)
+	expiresAt := base.Add(24 * time.Hour)
+
+	statements := []struct {
+		query string
+		args  []any
+	}{
+		{
+			`INSERT INTO repos (full_name, default_branch, hook_id, hook_token, enabled_by, enabled_at, enabled)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			[]any{"owner/repo", "main", int64(1), "token", "alice", enabledAt.Unix(), true},
+		},
+		{
+			`INSERT INTO runs (id, trigger, attempt, started_at, finished_at, exit_code, error, repo_id)
+			 VALUES (?, ?, ?, ?, NULL, -1, '', 1)`,
+			[]any{"run-running", "push", 1, startedAt.Unix()},
+		},
+		{
+			`INSERT INTO runs (id, trigger, attempt, started_at, finished_at, exit_code, error, repo_id)
+			 VALUES (?, ?, ?, ?, ?, 0, '', 1)`,
+			[]any{"run-finished", "push", 1, startedAt.Unix(), finishedAt.Unix()},
+		},
+		{
+			`INSERT INTO sessions (id, login, csrf_token, expires_at, access_token, refresh_token, token_expiry)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			[]any{"sid-1", "alice", "csrf", expiresAt.Unix(), "access", "refresh", int64(0)},
+		},
+		{
+			`INSERT INTO queues (repo_id, trigger, sha, due_at, claimed_by, claimed_at, rerun)
+			 VALUES (1, 'push', '', ?, '', ?, 0)`,
+			[]any{dueAt.UnixMilli(), int64(0)},
+		},
+	}
+	for _, stmt := range statements {
+		if _, err := db.ExecContext(ctx, stmt.query, stmt.args...); err != nil {
+			_ = db.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err = OpenStore(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	repo, ok := store.Get(ctx, "owner/repo")
+	if !ok || !repo.EnabledAt.Equal(enabledAt) {
+		t.Fatalf("legacy enabled_at was not migrated: %+v (found %v)", repo, ok)
+	}
+	running, ok := store.FindRun(ctx, "run-running")
+	if !ok || !running.StartedAt.Equal(startedAt) || !running.Running || !running.FinishedAt.IsZero() {
+		t.Fatalf("legacy running run was not migrated: %+v (found %v)", running, ok)
+	}
+	finished, ok := store.FindRun(ctx, "run-finished")
+	if !ok || !finished.FinishedAt.Equal(finishedAt) || finished.Running {
+		t.Fatalf("legacy finished run was not migrated: %+v (found %v)", finished, ok)
+	}
+	sessions, err := store.LoadSessions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 1 || !sessions[0].Expires.Equal(expiresAt) || !sessions[0].TokenExpiry.IsZero() {
+		t.Fatalf("legacy session was not migrated: %+v", sessions)
+	}
+	due, ok, err := store.NextDue(ctx)
+	if err != nil || !ok || !due.Equal(dueAt) {
+		t.Fatalf("legacy due_at was not migrated: %v (found %v, err %v)", due, ok, err)
+	}
+	var claimedAt time.Time
+	if err := store.db.GetContext(ctx, &claimedAt, `SELECT claimed_at FROM queues`); err != nil {
+		t.Fatal(err)
+	}
+	if !claimedAt.IsZero() {
+		t.Fatalf("legacy zero claimed_at was not migrated: %v", claimedAt)
+	}
+}
 
 func putRepo(t *testing.T, store *Store, fullName string) {
 	t.Helper()
@@ -242,7 +364,7 @@ func TestStoreReposWithLastRun(t *testing.T) {
 		if got[i].FullName != name || got[i].DefaultBranch != "main" {
 			t.Fatalf("unexpected row %d: %+v", i, got[i])
 		}
-		if !got[i].LastRun.Time().Equal(want[name]) {
+		if !got[i].LastRun.Time.Equal(want[name]) {
 			t.Fatalf("unexpected last run for %s: %v", name, got[i].LastRun)
 		}
 	}

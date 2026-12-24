@@ -3,10 +3,11 @@
 package queue
 
 import (
+	"time"
+
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/predicate"
-	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // ID filters vertices based on their ID field.
@@ -70,7 +71,7 @@ func Sha(v string) predicate.Queue {
 }
 
 // DueAt applies equality check predicate on the "due_at" field. It's identical to DueAtEQ.
-func DueAt(v types.UnixMilli) predicate.Queue {
+func DueAt(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldEQ(FieldDueAt, v))
 }
 
@@ -80,7 +81,7 @@ func ClaimedBy(v string) predicate.Queue {
 }
 
 // ClaimedAt applies equality check predicate on the "claimed_at" field. It's identical to ClaimedAtEQ.
-func ClaimedAt(v types.UnixMilli) predicate.Queue {
+func ClaimedAt(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldEQ(FieldClaimedAt, v))
 }
 
@@ -240,42 +241,42 @@ func ShaContainsFold(v string) predicate.Queue {
 }
 
 // DueAtEQ applies the EQ predicate on the "due_at" field.
-func DueAtEQ(v types.UnixMilli) predicate.Queue {
+func DueAtEQ(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldEQ(FieldDueAt, v))
 }
 
 // DueAtNEQ applies the NEQ predicate on the "due_at" field.
-func DueAtNEQ(v types.UnixMilli) predicate.Queue {
+func DueAtNEQ(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldNEQ(FieldDueAt, v))
 }
 
 // DueAtIn applies the In predicate on the "due_at" field.
-func DueAtIn(vs ...types.UnixMilli) predicate.Queue {
+func DueAtIn(vs ...time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldIn(FieldDueAt, vs...))
 }
 
 // DueAtNotIn applies the NotIn predicate on the "due_at" field.
-func DueAtNotIn(vs ...types.UnixMilli) predicate.Queue {
+func DueAtNotIn(vs ...time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldNotIn(FieldDueAt, vs...))
 }
 
 // DueAtGT applies the GT predicate on the "due_at" field.
-func DueAtGT(v types.UnixMilli) predicate.Queue {
+func DueAtGT(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldGT(FieldDueAt, v))
 }
 
 // DueAtGTE applies the GTE predicate on the "due_at" field.
-func DueAtGTE(v types.UnixMilli) predicate.Queue {
+func DueAtGTE(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldGTE(FieldDueAt, v))
 }
 
 // DueAtLT applies the LT predicate on the "due_at" field.
-func DueAtLT(v types.UnixMilli) predicate.Queue {
+func DueAtLT(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldLT(FieldDueAt, v))
 }
 
 // DueAtLTE applies the LTE predicate on the "due_at" field.
-func DueAtLTE(v types.UnixMilli) predicate.Queue {
+func DueAtLTE(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldLTE(FieldDueAt, v))
 }
 
@@ -345,42 +346,42 @@ func ClaimedByContainsFold(v string) predicate.Queue {
 }
 
 // ClaimedAtEQ applies the EQ predicate on the "claimed_at" field.
-func ClaimedAtEQ(v types.UnixMilli) predicate.Queue {
+func ClaimedAtEQ(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldEQ(FieldClaimedAt, v))
 }
 
 // ClaimedAtNEQ applies the NEQ predicate on the "claimed_at" field.
-func ClaimedAtNEQ(v types.UnixMilli) predicate.Queue {
+func ClaimedAtNEQ(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldNEQ(FieldClaimedAt, v))
 }
 
 // ClaimedAtIn applies the In predicate on the "claimed_at" field.
-func ClaimedAtIn(vs ...types.UnixMilli) predicate.Queue {
+func ClaimedAtIn(vs ...time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldIn(FieldClaimedAt, vs...))
 }
 
 // ClaimedAtNotIn applies the NotIn predicate on the "claimed_at" field.
-func ClaimedAtNotIn(vs ...types.UnixMilli) predicate.Queue {
+func ClaimedAtNotIn(vs ...time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldNotIn(FieldClaimedAt, vs...))
 }
 
 // ClaimedAtGT applies the GT predicate on the "claimed_at" field.
-func ClaimedAtGT(v types.UnixMilli) predicate.Queue {
+func ClaimedAtGT(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldGT(FieldClaimedAt, v))
 }
 
 // ClaimedAtGTE applies the GTE predicate on the "claimed_at" field.
-func ClaimedAtGTE(v types.UnixMilli) predicate.Queue {
+func ClaimedAtGTE(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldGTE(FieldClaimedAt, v))
 }
 
 // ClaimedAtLT applies the LT predicate on the "claimed_at" field.
-func ClaimedAtLT(v types.UnixMilli) predicate.Queue {
+func ClaimedAtLT(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldLT(FieldClaimedAt, v))
 }
 
 // ClaimedAtLTE applies the LTE predicate on the "claimed_at" field.
-func ClaimedAtLTE(v types.UnixMilli) predicate.Queue {
+func ClaimedAtLTE(v time.Time) predicate.Queue {
 	return predicate.Queue(sql.FieldLTE(FieldClaimedAt, v))
 }
 

@@ -33,10 +33,10 @@ go run entgo.io/ent/cmd/ent generate ./internal/ent/schema
 
 ## 约定
 
-- **时间列**用 `internal/ent/types` 的 codec:schema 写
-  `field.Time(...).GoType(types.UnixTime{})`(unix 秒)或 `types.UnixMilli{}`(unix 毫秒),
-  Go 侧用 `.Time()` 读、`types.UnixTime(t)` 写。不要用 `field.Int64` 存时间,也不要依赖
-  驱动的时间格式化选项。
+- **时间列**直接用 `field.Time`,Go 侧就是 `time.Time`,不要自定义 GoType 或用
+  `field.Int64` 存时间。SQLite DSN 由 `forceSQLiteTimeParams` 强制
+  `_time_format=sqlite&_timezone=UTC&_texttotime=1`:时间以 UTC 文本存储和比较,读回为
+  `time.Time`;不要绕过这个 DSN 直接打开数据库。
 - **日志**统一用 `rs/zerolog` 的包级 `logger`(见 `internal/app/log.go`),不要用标准库 `log`。
 - **调度只有一个入口**:任何运行来源(webhook、手动、enable、启动扫描、周期扫描)都调用
   `Scheduler.Enqueue` → `Store.ScheduleRun`,由它 upsert `queue` 表的唯一一行。不要绕过它

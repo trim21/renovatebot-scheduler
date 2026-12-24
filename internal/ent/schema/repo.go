@@ -5,8 +5,6 @@ import (
 	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
-
-	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // Repo is a repository whose webhook this service manages and whose events
@@ -25,8 +23,7 @@ func (Repo) Fields() []ent.Field {
 		field.String("hook_token").
 			Unique(),
 		field.String("enabled_by"),
-		field.Time("enabled_at").
-			GoType(types.UnixTime{}),
+		field.Time("enabled_at"),
 		field.Bool("enabled").
 			Default(true).
 			Comment("disabled repositories keep their run history"),

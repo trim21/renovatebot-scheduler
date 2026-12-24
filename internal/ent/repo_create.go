@@ -6,13 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/queue"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/repo"
 	"github.com/trim21/renovatebot-scheduler/internal/ent/run"
-	"github.com/trim21/renovatebot-scheduler/internal/ent/types"
 )
 
 // RepoCreate is the builder for creating a Repo entity.
@@ -53,7 +53,7 @@ func (_c *RepoCreate) SetEnabledBy(v string) *RepoCreate {
 }
 
 // SetEnabledAt sets the "enabled_at" field.
-func (_c *RepoCreate) SetEnabledAt(v types.UnixTime) *RepoCreate {
+func (_c *RepoCreate) SetEnabledAt(v time.Time) *RepoCreate {
 	_c.mutation.SetEnabledAt(v)
 	return _c
 }
